@@ -151,7 +151,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * @return array{dashboardIncomingMeeting:array{id:string,notification_id:string,title:string,time_label:string,join_url:string,can_join:bool,join_opens_in_seconds:int,join_opens_at_label:string}|null}
+     * @return array{dashboardIncomingMeeting:array{id:string,notification_id:string,title:string,time_label:string,join_url:string}|null}
      */
     private function dashboardIncomingMeetingData(?User $authenticatedUser): array
     {
@@ -223,9 +223,6 @@ class DashboardController extends Controller
                 'title' => trim((string) $meeting->title),
                 'time_label' => $this->incomingMeetingTimeLabel($meeting->startsAt(), $now),
                 'join_url' => route('notifications.open', $notification),
-                'can_join' => $meeting->isJoinable($now),
-                'join_opens_in_seconds' => $meeting->secondsUntilJoinable($now),
-                'join_opens_at_label' => $meeting->startsAt()->format('H:i').' WIB',
             ],
         ];
     }

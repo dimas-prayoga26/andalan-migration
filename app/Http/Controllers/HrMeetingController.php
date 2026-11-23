@@ -95,22 +95,6 @@ class HrMeetingController extends Controller
             abort(403);
         }
 
-        if (! $hrMeeting->isJoinable()) {
-            $notYetJoinableMessage = 'Meeting belum dimulai. Join meeting tersedia mulai '
-                .$hrMeeting->startsAt()->format('d M Y, H:i').' WIB.';
-
-            if ($request->expectsJson()) {
-                return response()->json([
-                    'message' => $notYetJoinableMessage,
-                    'join_opens_in_seconds' => $hrMeeting->secondsUntilJoinable(),
-                ], 422);
-            }
-
-            return redirect()
-                ->route('zoom-meeting.index')
-                ->with('error', $notYetJoinableMessage);
-        }
-
         $participant = $hrMeeting->participants()
             ->firstOrNew([
                 'employee_id' => $employee->id,
@@ -1101,9 +1085,6 @@ class HrMeetingController extends Controller
             'meeting_link' => $meeting->meeting_link,
             'join_url' => route('zoom-meeting.join', $meeting),
             'details_url' => route('zoom-meeting.details', $meeting),
-            'can_join' => $meeting->isJoinable(),
-            'join_opens_in_seconds' => $meeting->secondsUntilJoinable(),
-            'join_opens_at_label' => $meeting->startsAt()->format('H:i').' WIB',
         ];
     }
 

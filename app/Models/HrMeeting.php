@@ -52,24 +52,6 @@ class HrMeeting extends Model
         return CarbonImmutable::parse(trim($meetingDate.' '.$meetingTime), 'Asia/Jakarta');
     }
 
-    /**
-     * Staff may only join once the scheduled start time has been reached.
-     */
-    public function isJoinable(?CarbonImmutable $now = null): bool
-    {
-        return ($now ?? CarbonImmutable::now('Asia/Jakarta'))->greaterThanOrEqualTo($this->startsAt());
-    }
-
-    /**
-     * Whole seconds remaining until the meeting can be joined (0 once it is joinable).
-     */
-    public function secondsUntilJoinable(?CarbonImmutable $now = null): int
-    {
-        $now ??= CarbonImmutable::now('Asia/Jakarta');
-
-        return max(0, (int) ceil($now->diffInSeconds($this->startsAt(), false)));
-    }
-
     public function creator(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'created_by', 'id');

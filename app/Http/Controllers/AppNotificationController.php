@@ -26,9 +26,8 @@ class AppNotificationController extends Controller
         $meeting = $appNotification->type === 'hr_meeting_scheduled'
             ? $this->meetingFromNotificationUrl($appNotification->url)
             : null;
-        $isMeetingNotYetJoinable = $meeting instanceof HrMeeting && ! $meeting->isJoinable();
 
-        if ($appNotification->read_at === null && ! $isMeetingNotYetJoinable) {
+        if ($appNotification->read_at === null) {
             $appNotification->forceFill(['read_at' => now()])->save();
         }
 

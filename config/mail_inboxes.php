@@ -8,6 +8,12 @@ $catchAllUsername = fn (string $domain): string => str_replace(
 $catchAllPassword = env('CATCHALL_MAIL_PASSWORD');
 
 return [
+    /*
+    | Lets the scheduler run mail-business:compress-attachments every minute. It replaces inbox messages of
+    | company accounts (big attachments become compressed copies), so it stays off until it is switched on.
+    */
+    'compress_attachments' => (bool) env('MAIL_COMPRESS_ATTACHMENTS', false),
+
     'accounts' => [
         'rnb' => [
             'host' => env('RNB_IMAP_HOST', env('RNB_MAIL_HOST', 'mail.rnb.co.id')),

@@ -223,7 +223,8 @@ class MailFeatureStructureTest extends TestCase
         $this->assertStringContainsString('messageFor($account->email, $uid, $folder)', $controller);
         $this->assertStringContainsString('emailDomain((string) $account->email)', $controller);
         $this->assertStringContainsString("'replyTo' => \$message ? \$this->replyRecipient(\$message, \$folder)", $controller);
-        $this->assertStringContainsString('attachmentFor($account->email, $uid, $attachment, $this->folderFromRequest($request))', $controller);
+        $this->assertStringContainsString('attachmentFor($account->email, $uid, $attachment, $folder)', $controller);
+        $this->assertStringContainsString('compressedCopyUid($account, $uid, $folder)', $controller);
         $this->assertStringContainsString("'attachments.*' => ['file', 'max:10240']", $controller);
         $this->assertStringContainsString('Mail::mailer($this->mailerForAccount($account))->html', $controller);
         $this->assertStringContainsString('outgoingHtmlBody($body)', $controller);

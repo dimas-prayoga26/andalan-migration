@@ -198,4 +198,16 @@ return [
         'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Applicant Status Notifications
+    |--------------------------------------------------------------------------
+    |
+    | Set APPLICANT_STATUS_MAIL_ENABLED=false to stop emailing applicants
+    | when their status is changed (e.g. on the demo site).
+    |
+    */
+
+    'applicant_status_notifications' => (bool) env('APPLICANT_STATUS_MAIL_ENABLED', true),
+
 ];

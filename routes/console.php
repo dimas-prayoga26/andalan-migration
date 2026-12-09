@@ -23,6 +23,13 @@ Schedule::command('mail-business:sync --folder=inbox --limit=50')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
 
+Schedule::command('mail-business:compress-attachments')
+    ->everyMinute()
+    ->when(fn (): bool => (bool) config('mail_inboxes.compress_attachments'))
+    ->timezone('Asia/Jakarta')
+    ->withoutOverlapping(30)
+    ->runInBackground();
+
 Schedule::command('overtimes:complete-monthly-payment-disbursements')
     ->monthlyOn(1, '00:15')
     ->timezone('Asia/Jakarta')

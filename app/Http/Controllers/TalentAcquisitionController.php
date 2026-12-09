@@ -572,6 +572,10 @@ class TalentAcquisitionController extends Controller
 
     private function sendApplicantStatusMail(Applicant $applicant): bool
     {
+        if (! config('mail.applicant_status_notifications', true)) {
+            return true;
+        }
+
         if (! filled($applicant->email)) {
             return true;
         }

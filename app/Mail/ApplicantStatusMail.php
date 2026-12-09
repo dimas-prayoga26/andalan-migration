@@ -81,13 +81,14 @@ class ApplicantStatusMail extends Mailable
 
     private function submittedAtLabel(): string
     {
-        $submittedAt = $this->applicant->created_at;
+        $submittedAt = $this->applicant->getRawOriginal('created_at');
 
         if (! $submittedAt) {
             return '-';
         }
 
-        return Carbon::parse($submittedAt)
+        // Applicants are created by the careers app, which stores timestamps in UTC.
+        return Carbon::parse($submittedAt, 'UTC')
             ->setTimezone('Asia/Jakarta')
             ->format('d F Y, H:i').' WIB';
     }

@@ -161,6 +161,51 @@ class MailInboxService
     }
 
     /**
+     * UIDs of inbox messages larger than the given size, of every address the mailbox serves.
+     *
+     * @return list<int>
+     */
+    public function largeInboxMessageUids(string $email, int $minBytes): array
+    {
+        return $this->withClient($email, function (SimpleImapClient $client) use ($minBytes): array {
+            $client->selectInbox();
+
+            return $client->largeMessageUids($minBytes);
+        });
+    }
+
+    /**
+     * Replaces one inbox message of this account with the version $rewrite returns, keeping its flags and
+     * arrival date. The original is removed only after the new copy is found in the inbox.
+     *
+     * @param  callable(string): ?string  $rewrite  gets the raw message, returns the new raw message or null to keep it
+     * @return array{status: 'replaced'|'unchanged'|'not_owned', original_size: int, new_size: ?int, new_uid: ?int}
+     */
+    public function replaceInboxMessage(string $email, int $uid, callable $rewrite): array
+    {
+        return $this->withClient($email, function (SimpleImapClient $client, ?string $accountEmailFilter) use ($uid, $rewrite): array {
+            $client->selectInbox();
+
+            if ($accountEmailFilter !== null && ! $client->headerBelongsToEmail($uid, $accountEmailFilter, $this->accountEmailFilterMode(self::FOLDER_INBOX))) {
+                return ['status' => 'not_owned', 'original_size' => 0, 'new_size' => null, 'new_uid' => null];
+            }
+
+            $message = $client->fetchMessageForRewrite($uid);
+            $originalSize = strlen($message['raw']);
+            $rewritten = $rewrite($message['raw']);
+            unset($message['raw']);
+
+            if ($rewritten === null) {
+                return ['status' => 'unchanged', 'original_size' => $originalSize, 'new_size' => null, 'new_uid' => null];
+            }
+
+            $newUid = $client->replaceMessage($uid, $rewritten, $message['flags'], $message['internal_date']);
+
+            return ['status' => 'replaced', 'original_size' => $originalSize, 'new_size' => strlen($rewritten), 'new_uid' => $newUid];
+        });
+    }
+
+    /**
      * @template TResult
      *
      * @param  callable(SimpleImapClient, string|null): TResult  $callback
@@ -433,10 +478,19 @@ class SimpleImapClient
 
     public function appendMessage(string $mailbox, string $rawMessage): void
     {
+        $this->appendRaw($mailbox, $rawMessage, ['\\Seen'], null);
+    }
+
+    /**
+     * @param  list<string>  $flags
+     */
+    private function appendRaw(string $mailbox, string $rawMessage, array $flags, ?string $internalDate): void
+    {
         $rawMessage = preg_replace("/\r?\n/", "\r\n", $rawMessage) ?? $rawMessage;
         $tag = $this->nextTag();
+        $date = $internalDate !== null ? ' '.$this->quote($internalDate) : '';
 
-        $this->write(sprintf("%s APPEND %s (\\Seen) {%d}\r\n", $tag, $this->quote($mailbox), strlen($rawMessage)));
+        $this->write(sprintf("%s APPEND %s (%s)%s {%d}\r\n", $tag, $this->quote($mailbox), implode(' ', $flags), $date, strlen($rawMessage)));
 
         while (($line = $this->readLine()) !== null) {
             if (str_starts_with($line, '+')) {
@@ -478,6 +532,81 @@ class SimpleImapClient
 
         $this->command(sprintf('UID STORE %s +FLAGS.SILENT (\\Deleted)', $uidSet));
         $this->command($this->hasCapability('UIDPLUS') ? "UID EXPUNGE {$uidSet}" : 'EXPUNGE');
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function largeMessageUids(int $minBytes): array
+    {
+        return array_map('intval', $this->searchUids('LARGER '.max(0, $minBytes)));
+    }
+
+    /**
+     * Checks the recipient headers without downloading the message body.
+     */
+    public function headerBelongsToEmail(int $uid, string $email, string $mode): bool
+    {
+        $headers = str_replace("\r\n", "\n", $this->fetchLiteral($uid, 'BODY.PEEK[HEADER]')['literal']);
+
+        return $headers !== '' && $this->messageBelongsToEmail($headers, $email, $mode);
+    }
+
+    /**
+     * The exact bytes of a message with its flags and arrival date, as needed to store a copy of it.
+     *
+     * @return array{raw: string, flags: list<string>, internal_date: ?string}
+     */
+    public function fetchMessageForRewrite(int $uid): array
+    {
+        $fetched = $this->fetchLiteral($uid, 'FLAGS INTERNALDATE BODY.PEEK[]');
+
+        if ($fetched['literal'] === '') {
+            throw new RuntimeException('Isi email tidak ditemukan.');
+        }
+
+        preg_match('/FLAGS \(([^)]*)\)/i', $fetched['response'], $flagMatches);
+        preg_match('/INTERNALDATE "([^"]+)"/i', $fetched['response'], $dateMatches);
+
+        // \Recent cannot be set by a client and \Deleted would hide the copy.
+        $flags = array_values(array_filter(
+            preg_split('/\s+/', trim($flagMatches[1] ?? '')) ?: [],
+            static fn (string $flag): bool => $flag !== '' && ! in_array(strtolower($flag), ['\\recent', '\\deleted'], true),
+        ));
+
+        return [
+            'raw' => $fetched['literal'],
+            'flags' => $flags,
+            'internal_date' => $dateMatches[1] ?? null,
+        ];
+    }
+
+    /**
+     * Stores $rawMessage in the selected inbox and removes message $uid once the copy is found there.
+     * Requires UIDPLUS, so removing one message never expunges others that a mail client marked deleted.
+     *
+     * @param  list<string>  $flags
+     * @return int the UID of the new copy
+     */
+    public function replaceMessage(int $uid, string $rawMessage, array $flags, ?string $internalDate): int
+    {
+        if (! $this->hasCapability('UIDPLUS')) {
+            throw new RuntimeException('IMAP server tidak mendukung UIDPLUS, email tidak diganti.');
+        }
+
+        $marker = bin2hex(random_bytes(12));
+        $this->appendRaw('INBOX', "X-Siap-Copy-Id: {$marker}\r\n".$rawMessage, $flags, $internalDate);
+        $this->selectInbox();
+        $newUids = $this->searchUids('HEADER X-Siap-Copy-Id '.$this->quote($marker));
+
+        if (count($newUids) !== 1) {
+            throw new RuntimeException('Salinan email tidak ditemukan setelah disimpan, email asli tidak dihapus.');
+        }
+
+        $this->command(sprintf('UID STORE %d +FLAGS.SILENT (\\Deleted)', $uid));
+        $this->command(sprintf('UID EXPUNGE %d', $uid));
+
+        return (int) $newUids[0];
     }
 
     /**
@@ -532,7 +661,10 @@ class SimpleImapClient
     public function message(string $uid, ?string $accountEmailFilter = null, string $accountEmailFilterMode = self::EMAIL_FILTER_RECIPIENT): array
     {
         $rawMessage = $this->fetchRawMessage($uid);
+        $unread = ! str_contains($rawMessage, '\\Seen');
         [$rawHeaders, $rawBody] = $this->splitRawMessage($rawMessage);
+        // The raw message can hold large attachments: free it as soon as it is split.
+        unset($rawMessage);
 
         if ($accountEmailFilter !== null && ! $this->messageBelongsToEmail($rawHeaders, $accountEmailFilter, $accountEmailFilterMode)) {
             throw new RuntimeException('Pesan email tidak ditemukan.');
@@ -540,6 +672,7 @@ class SimpleImapClient
 
         $date = $this->headerValue($rawHeaders, 'Date') ?: '';
         $content = $this->messageContent($rawHeaders, $rawBody);
+        unset($rawBody);
 
         return [
             'uid' => $uid,
@@ -548,7 +681,7 @@ class SimpleImapClient
             'subject' => $this->decodeHeader($this->headerValue($rawHeaders, 'Subject') ?: '(No Subject)'),
             'date' => $date,
             'time' => $this->formatDate($date),
-            'unread' => ! str_contains($rawMessage, '\\Seen'),
+            'unread' => $unread,
             'body' => $content['body'],
             'html_body' => $content['html_body'],
             'attachments' => $content['attachments'],
@@ -579,15 +712,18 @@ class SimpleImapClient
     {
         $rawMessage = $this->fetchRawMessage($uid);
         [$rawHeaders, $rawBody] = $this->splitRawMessage($rawMessage);
+        unset($rawMessage);
 
         if ($accountEmailFilter !== null && ! $this->messageBelongsToEmail($rawHeaders, $accountEmailFilter, $accountEmailFilterMode)) {
             throw new RuntimeException('Attachment tidak ditemukan.');
         }
 
-        $content = $this->messageContent($rawHeaders, $rawBody, true);
+        // Decode only the requested attachment; the others keep their metadata only.
+        $content = $this->messageContent($rawHeaders, $rawBody, $attachmentId);
+        unset($rawBody);
 
         foreach ($content['attachments'] as $attachment) {
-            if ($attachment['id'] === $attachmentId) {
+            if ($attachment['id'] === $attachmentId && array_key_exists('content', $attachment)) {
                 return $attachment;
             }
         }
@@ -660,6 +796,58 @@ class SimpleImapClient
         }
     }
 
+    /**
+     * Fetches one literal item byte for byte: the line-based reader would lose the line endings.
+     *
+     * @return array{literal: string, response: string}
+     */
+    private function fetchLiteral(int $uid, string $items): array
+    {
+        $tag = $this->nextTag();
+        $this->write(sprintf("%s UID FETCH %d (%s)\r\n", $tag, $uid, $items));
+        $literal = '';
+        $response = '';
+
+        while (($line = $this->readLine()) !== null) {
+            if (str_starts_with($line, "{$tag} ")) {
+                if (preg_match("/^{$tag} (NO|BAD)/", $line) === 1) {
+                    throw new RuntimeException('Perintah IMAP gagal: '.$line);
+                }
+
+                break;
+            }
+
+            $response .= $line."\n";
+
+            if ($literal === '' && str_starts_with($line, '* ') && preg_match('/\{(\d+)\}$/', $line, $matches) === 1) {
+                $literal = $this->readBytes((int) $matches[1]);
+            }
+        }
+
+        return ['literal' => $literal, 'response' => $response];
+    }
+
+    private function readBytes(int $length): string
+    {
+        if ($this->stream === null) {
+            throw new RuntimeException('Koneksi IMAP belum terbuka.');
+        }
+
+        $data = '';
+
+        while (strlen($data) < $length) {
+            $chunk = fread($this->stream, min(65536, $length - strlen($data)));
+
+            if ($chunk === false || ($chunk === '' && feof($this->stream))) {
+                throw new RuntimeException('Koneksi IMAP terputus saat mengambil email.');
+            }
+
+            $data .= $chunk;
+        }
+
+        return $data;
+    }
+
     private function fetchRawMessage(string $uid): string
     {
         $lines = $this->command(sprintf('UID FETCH %s (BODY.PEEK[])', $uid));
@@ -707,14 +895,14 @@ class SimpleImapClient
     /**
      * @return array{body: string, html_body: ?string, attachments: list<array{id: string, filename: string, content_type: string, size: int, is_image: bool, content_id: ?string, is_inline: bool, content?: string}>}
      */
-    private function messageContent(string $rawHeaders, string $rawBody, bool $includeAttachmentContent = false): array
+    private function messageContent(string $rawHeaders, string $rawBody, ?string $contentForAttachmentId = null): array
     {
         $plainBody = null;
         $htmlBody = null;
         $htmlSource = null;
         $attachments = [];
 
-        $this->collectParts($rawHeaders, $rawBody, $plainBody, $htmlBody, $htmlSource, $attachments, $includeAttachmentContent);
+        $this->collectParts($rawHeaders, $rawBody, $plainBody, $htmlBody, $htmlSource, $attachments, $contentForAttachmentId);
 
         return [
             'body' => trim((string) ($plainBody ?? $htmlBody ?? '')),
@@ -725,6 +913,7 @@ class SimpleImapClient
 
     /**
      * @param  list<array{id: string, filename: string, content_type: string, size: int, is_image: bool, content_id: ?string, is_inline: bool, content?: string}>  $attachments
+     * @param  string|null  $contentForAttachmentId  The attachment whose decoded content is kept; the others are not decoded.
      */
     private function collectParts(
         string $headers,
@@ -733,7 +922,7 @@ class SimpleImapClient
         ?string &$htmlBody,
         ?string &$htmlSource,
         array &$attachments,
-        bool $includeAttachmentContent
+        ?string $contentForAttachmentId
     ): void {
         $contentTypeHeader = $this->headerValue($headers, 'Content-Type') ?: 'text/plain';
         $contentType = mb_strtolower($contentTypeHeader);
@@ -741,9 +930,13 @@ class SimpleImapClient
         $disposition = mb_strtolower($dispositionHeader);
 
         if (preg_match('/boundary="?([^";]+)"?/i', $contentTypeHeader, $matches) === 1) {
-            foreach ($this->splitMultipartBody($body, $matches[1]) as $part) {
-                [$partHeaders, $partBody] = $this->splitRawMessage($part);
-                $this->collectParts($partHeaders, $partBody, $plainBody, $htmlBody, $htmlSource, $attachments, $includeAttachmentContent);
+            $parts = $this->splitMultipartBody($body, $matches[1]);
+
+            foreach (array_keys($parts) as $index) {
+                [$partHeaders, $partBody] = $this->splitRawMessage($parts[$index]);
+                // Each part is copied by the split above: drop the original before going deeper.
+                unset($parts[$index]);
+                $this->collectParts($partHeaders, $partBody, $plainBody, $htmlBody, $htmlSource, $attachments, $contentForAttachmentId);
             }
 
             return;
@@ -756,22 +949,23 @@ class SimpleImapClient
         $isAttachment = $filename !== null
             || str_contains($disposition, 'attachment')
             || ($contentId !== '' && ! str_starts_with($baseContentType, 'text/'));
-        $decodedBody = $this->decodeTransferBody($headers, $body);
 
         if ($isAttachment) {
             $attachmentId = (string) (count($attachments) + 1);
+            // Listing an attachment only needs its size: decode it only when its content is asked for.
+            $content = $attachmentId === $contentForAttachmentId ? $this->decodeTransferBody($headers, $body) : null;
             $attachment = [
                 'id' => $attachmentId,
                 'filename' => $filename ?: "attachment-{$attachmentId}",
                 'content_type' => $baseContentType,
-                'size' => strlen($decodedBody),
+                'size' => $content === null ? $this->decodedSize($headers, $body) : strlen($content),
                 'is_image' => str_starts_with($baseContentType, 'image/'),
                 'content_id' => $contentId === '' ? null : $contentId,
                 'is_inline' => $isInline,
             ];
 
-            if ($includeAttachmentContent) {
-                $attachment['content'] = $decodedBody;
+            if ($content !== null) {
+                $attachment['content'] = $content;
             }
 
             $attachments[] = $attachment;
@@ -779,7 +973,7 @@ class SimpleImapClient
             return;
         }
 
-        $decodedBody = $this->convertToUtf8($decodedBody, $this->headerParameter($contentTypeHeader, 'charset'));
+        $decodedBody = $this->convertToUtf8($this->decodeTransferBody($headers, $body), $this->headerParameter($contentTypeHeader, 'charset'));
 
         if (str_contains($baseContentType, 'text/plain') && $plainBody === null) {
             $plainBody = $this->cleanBody($decodedBody, false);
@@ -818,8 +1012,10 @@ class SimpleImapClient
         $segments = explode('--'.$boundary, $body);
         array_shift($segments);
 
-        foreach ($segments as $segment) {
-            $segment = trim($segment);
+        foreach (array_keys($segments) as $index) {
+            // trim() copies the segment: drop the untrimmed one right away so only one copy is held.
+            $segment = trim($segments[$index]);
+            unset($segments[$index]);
 
             if ($segment === '' || str_starts_with($segment, '--')) {
                 continue;
@@ -864,7 +1060,8 @@ class SimpleImapClient
         $encoding = mb_strtolower($this->headerValue($headers, 'Content-Transfer-Encoding') ?: '');
 
         if ($encoding === 'base64') {
-            $decoded = base64_decode(preg_replace('/\s+/', '', $body) ?: '', true);
+            // Strict mode already skips spaces, tabs and line breaks, so the body is not copied to strip them.
+            $decoded = base64_decode($body, true);
 
             return $decoded === false ? $body : $decoded;
         }
@@ -874,6 +1071,48 @@ class SimpleImapClient
         }
 
         return $body;
+    }
+
+    /**
+     * Size of a part once decoded, worked out without decoding (and so without copying) a large base64 body.
+     */
+    private function decodedSize(string $headers, string $body): int
+    {
+        $encoding = mb_strtolower($this->headerValue($headers, 'Content-Transfer-Encoding') ?: '');
+
+        if ($encoding === 'base64') {
+            $length = strlen($body);
+
+            // Not base64 at all: decodeTransferBody() keeps such a body as it is, so report its raw size too.
+            if (strspn($body, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=\r\n \t") !== $length) {
+                return $length;
+            }
+
+            foreach (["\r", "\n", ' ', "\t"] as $whitespace) {
+                $length -= substr_count($body, $whitespace);
+            }
+
+            $end = strlen($body);
+
+            while ($end > 0 && ctype_space($body[$end - 1])) {
+                $end--;
+            }
+
+            $padding = 0;
+
+            while ($end > 0 && $padding < 2 && $body[$end - 1] === '=') {
+                $padding++;
+                $end--;
+            }
+
+            return max(0, intdiv($length * 3, 4) - $padding);
+        }
+
+        if ($encoding === 'quoted-printable') {
+            return strlen(quoted_printable_decode($body));
+        }
+
+        return strlen($body);
     }
 
     private function cleanBody(string $body, bool $isHtml): string

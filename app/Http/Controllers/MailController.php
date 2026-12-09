@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\MailAccessAccount;
+use App\Models\MailAttachmentCompression;
 use App\Models\Position;
 use App\Models\User;
 use App\Services\MailInboxService;
@@ -275,6 +276,10 @@ class MailController extends Controller
             return redirect()->route($this->folderRouteName($request, $folder));
         }
 
+        if (($compressedUid = $this->compressedCopyUid($account, $uid, $folder)) !== null) {
+            return redirect()->route($this->routeName($request, 'read'), $this->readRouteParameters((string) $compressedUid, $folder));
+        }
+
         $message = null;
         $readError = null;
 
@@ -431,8 +436,18 @@ class MailController extends Controller
                 ->withErrors(['mail' => 'Pilih email account terlebih dahulu.']);
         }
 
+        $folder = $this->folderFromRequest($request);
+
+        if (($compressedUid = $this->compressedCopyUid($account, $uid, $folder)) !== null) {
+            return redirect()->route($this->routeName($request, 'attachment'), [
+                'uid' => $compressedUid,
+                'attachment' => $attachment,
+                ...$request->query(),
+            ]);
+        }
+
         try {
-            $file = $mailInbox->attachmentFor($account->email, $uid, $attachment, $this->folderFromRequest($request));
+            $file = $mailInbox->attachmentFor($account->email, $uid, $attachment, $folder);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -454,6 +469,19 @@ class MailController extends Controller
         $this->forgetSelectedAccount($request);
 
         return redirect()->route($this->routeName($request, 'index'));
+    }
+
+    /**
+     * Inbox messages with large attachments are replaced by compressed copies under a new UID;
+     * links to the old UID lead to the copy.
+     */
+    private function compressedCopyUid(MailAccessAccount $account, string $uid, string $folder): ?int
+    {
+        if ($folder !== MailInboxService::FOLDER_INBOX || ! ctype_digit($uid)) {
+            return null;
+        }
+
+        return MailAttachmentCompression::currentUidFor((int) $account->id, (int) $uid);
     }
 
     private function currentAccount(Request $request): ?MailAccessAccount

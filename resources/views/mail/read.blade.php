@@ -295,7 +295,7 @@
                                                                                 </div>
                                                                             @endif
                                                                             <div class="fw-semibold text-break">{{ $attachment['filename'] }}</div>
-                                                                            <div class="small text-muted mb-2">{{ $attachment['content_type'] }} · {{ number_format($attachment['size'] / 1024, 1) }} KB</div>
+                                                                            <div class="small text-muted mb-2">{{ $attachment['content_type'] }}</div>
                                                                             <a href="{{ route($mailRoutePrefix.'.attachment', [$threadMessage['uid'], $attachment['id'], ...$threadFolderQuery]) }}" class="btn btn-primary btn-sm w-100">
                                                                                 <i class="fa fa-download me-1"></i> Download
                                                                             </a>

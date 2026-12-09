@@ -49,6 +49,14 @@ class CompressMailBusinessAttachments extends Command
             ->get(['id', 'email']);
 
         foreach ($accounts as $account) {
+            // An account whose domain has no mailbox configured (e.g. an expired domain) is skipped without
+            // an error: this runs every minute and would otherwise fill the log.
+            if (! $mailInbox->hasInboxFor((string) $account->email)) {
+                $this->line("{$account->email}: dilewati, belum ada konfigurasi inbox.");
+
+                continue;
+            }
+
             try {
                 $uids = $mailInbox->largeInboxMessageUids((string) $account->email, self::MIN_ATTACHMENT_BYTES);
             } catch (Throwable $exception) {

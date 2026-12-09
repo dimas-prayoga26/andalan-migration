@@ -14,6 +14,7 @@ use App\Support\Mail\MimeAttachmentRewriter;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -101,6 +102,27 @@ class CompressMailBusinessAttachmentsTest extends TestCase
 
         $this->assertSame([32, 31, 30, 31], $this->mailInbox->replaceCalls);
         $this->assertDatabaseHas('mail_attachment_compressions', ['uid' => 31, 'attempts' => 2]);
+    }
+
+    public function test_account_without_inbox_configuration_is_skipped_without_logging_an_error(): void
+    {
+        MailAccessAccount::query()->create([
+            'company_id' => Company::factory()->create()->id,
+            'email' => 'recruitment@andalanku.com',
+            'type' => MailAccessAccount::TYPE_APPLICANT_NOTIFICATION,
+            'pin' => Hash::make('1234'),
+            'is_active' => true,
+        ]);
+        $this->mailInbox->unconfigured = ['recruitment@andalanku.com'];
+        $this->mailInbox->largeUids = ['recruitment@andalanku.com' => [7], 'recruitment@rnb.co.id' => []];
+        Log::spy();
+
+        $this->artisan('mail-business:compress-attachments')
+            ->expectsOutputToContain('recruitment@andalanku.com: dilewati, belum ada konfigurasi inbox.')
+            ->assertSuccessful();
+
+        $this->assertSame([], $this->mailInbox->replaceCalls);
+        Log::shouldNotHaveReceived('error');
     }
 
     public function test_dry_run_reports_without_changing_anything(): void
@@ -198,6 +220,9 @@ class CompressionFakeMailInboxService extends MailInboxService
     /** @var list<int> */
     public array $notOwned = [];
 
+    /** @var list<string> */
+    public array $unconfigured = [];
+
     public ?int $failingUid = null;
 
     /** @var list<int> */
@@ -205,8 +230,17 @@ class CompressionFakeMailInboxService extends MailInboxService
 
     private int $nextUid = 100;
 
+    public function hasInboxFor(string $email): bool
+    {
+        return ! in_array($email, $this->unconfigured, true);
+    }
+
     public function largeInboxMessageUids(string $email, int $minBytes): array
     {
+        if (! $this->hasInboxFor($email)) {
+            throw new RuntimeException('Konfigurasi inbox untuk email ini belum tersedia.');
+        }
+
         return $this->largeUids[$email] ?? [];
     }
 

@@ -160,6 +160,11 @@ class MailInboxService
         });
     }
 
+    public function hasInboxFor(string $email): bool
+    {
+        return $this->accountFor($email) !== null;
+    }
+
     /**
      * UIDs of inbox messages larger than the given size, of every address the mailbox serves.
      *

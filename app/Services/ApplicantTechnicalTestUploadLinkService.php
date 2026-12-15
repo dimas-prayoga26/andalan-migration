@@ -33,11 +33,7 @@ class ApplicantTechnicalTestUploadLinkService
                     'updated_at' => now(),
                 ]);
 
-            $removedDocumentCount = $this->documentRemover->remove(
-                $applicant,
-                ApplicantDocument::TYPE_TECHNICAL_TEST,
-                'technical_test_uploads',
-            );
+            $removedDocumentCount = $this->removeUploadedDocument($applicant);
 
             $uploadRequest = $applicant->technicalTestUploadRequests()->create([
                 'expires_at' => now()->addDays((int) config('technical_test_upload.expires_in_days', 7)),
@@ -64,17 +60,26 @@ class ApplicantTechnicalTestUploadLinkService
             ->first();
     }
 
-    public function revokeLatestUsableRequest(Applicant $applicant): bool
+    /**
+     * Revokes the active link and deletes the file uploaded for it.
+     *
+     * @return int|null the number of deleted documents, or null when there is no active link
+     */
+    public function revokeLatestUsableRequest(Applicant $applicant): ?int
     {
         $uploadRequest = $this->latestUsableRequest($applicant);
 
         if (! $uploadRequest instanceof ApplicantTechnicalTestUploadRequest) {
-            return false;
+            return null;
         }
 
-        return $uploadRequest->forceFill([
-            'revoked_at' => now(),
-        ])->save();
+        return DB::transaction(function () use ($applicant, $uploadRequest): int {
+            $uploadRequest->forceFill([
+                'revoked_at' => now(),
+            ])->save();
+
+            return $this->removeUploadedDocument($applicant);
+        });
     }
 
     public function urlFor(Applicant $applicant, ApplicantTechnicalTestUploadRequest $uploadRequest): string
@@ -89,6 +94,20 @@ class ApplicantTechnicalTestUploadLinkService
         return rtrim($this->baseUrlFor($applicant), '/')
             .'/'.$applicant->getKey()
             .'/technical-test-file';
+    }
+
+    public function technicalTestFileDownloadUrlFor(Applicant $applicant): string
+    {
+        return $this->technicalTestFileUrlFor($applicant).'?download=1';
+    }
+
+    private function removeUploadedDocument(Applicant $applicant): int
+    {
+        return $this->documentRemover->remove(
+            $applicant,
+            ApplicantDocument::TYPE_TECHNICAL_TEST,
+            'technical_test_uploads',
+        );
     }
 
     private function baseUrlFor(Applicant $applicant): string

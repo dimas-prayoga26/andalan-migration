@@ -117,6 +117,33 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
         Storage::disk('technical_test_uploads')->assertMissing('uploaded-technical-tests/technical.zip');
     }
 
+    public function test_revoking_deletes_only_the_technical_test_file(): void
+    {
+        Storage::fake('technical_test_uploads');
+        config(['filesystems.disks.technical_test_uploads.root' => 'configured']);
+        $applicant = $this->createApplicant(ApplicantStatus::VALUE_TECHNICAL_TEST);
+        $assessmentDocument = ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_ASSESSMENT_TEST,
+            'file_path' => 'uploaded-images/assessment.pdf',
+        ]);
+        app(ApplicantTechnicalTestUploadLinkService::class)->create($applicant, null);
+        ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_TECHNICAL_TEST,
+            'file_path' => 'uploaded-technical-tests/technical.zip',
+        ]);
+        Storage::disk('technical_test_uploads')->put('uploaded-technical-tests/technical.zip', 'content');
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->patch(route('applicant.technical-test.upload-request.revoke', $applicant))
+            ->assertSessionHas('status', 'Link upload technical test berhasil direvoke dan file yang sudah diupload dihapus.');
+
+        $this->assertModelExists($assessmentDocument);
+        $this->assertSame(1, $applicant->documents()->count());
+        Storage::disk('technical_test_uploads')->assertMissing('uploaded-technical-tests/technical.zip');
+    }
+
     public function test_pic_cannot_generate_technical_test_link_outside_technical_test_stage(): void
     {
         $applicant = $this->createApplicant(ApplicantStatus::VALUE_SUBMITTED);
@@ -170,7 +197,31 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
             ->assertSee('Hasil technical test sudah diupload')
             ->assertSee('technical-test.pdf')
             ->assertSee('https://technical-test.rnb.co.id/'.$applicant->id.'/technical-test-file', false)
+            ->assertSee('<iframe src="https://technical-test.rnb.co.id/'.$applicant->id.'/technical-test-file"', false)
+            ->assertSee('Lihat File')
+            ->assertSee('href="https://technical-test.rnb.co.id/'.$applicant->id.'/technical-test-file?download=1"', false)
             ->assertSee('Upload hasil assessment');
+    }
+
+    public function test_assessment_page_only_offers_download_for_non_previewable_technical_test_file(): void
+    {
+        $applicant = $this->createApplicant(ApplicantStatus::VALUE_TECHNICAL_TEST);
+        ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_TECHNICAL_TEST,
+            'file_path' => 'uploaded-technical-tests/abc.xlsx',
+            'original_name' => 'hasil.xlsx',
+            'mime_type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->get(route('applicant.assessment', $applicant))
+            ->assertOk()
+            ->assertSee('hasil.xlsx')
+            ->assertSee('bi-file-earmark-excel', false)
+            ->assertSee('tidak bisa dipreview di browser')
+            ->assertSee('technical-test-file?download=1', false)
+            ->assertDontSee('Lihat File');
     }
 
     private function createApplicant(int $statusValue): Applicant

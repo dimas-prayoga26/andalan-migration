@@ -29,11 +29,7 @@ class ApplicantAssessmentUploadLinkService
                     'updated_at' => now(),
                 ]);
 
-            $removedDocumentCount = $this->documentRemover->remove(
-                $applicant,
-                ApplicantDocument::TYPE_ASSESSMENT_TEST,
-                'assessment_test_uploads',
-            );
+            $removedDocumentCount = $this->removeUploadedDocument($applicant);
 
             $uploadRequest = $applicant->uploadRequests()->create([
                 'expires_at' => now()->addDays((int) config('assessment_test_upload.expires_in_days', 7)),
@@ -60,17 +56,26 @@ class ApplicantAssessmentUploadLinkService
             ->first();
     }
 
-    public function revokeLatestUsableRequest(Applicant $applicant): bool
+    /**
+     * Revokes the active link and deletes the file uploaded for it.
+     *
+     * @return int|null the number of deleted documents, or null when there is no active link
+     */
+    public function revokeLatestUsableRequest(Applicant $applicant): ?int
     {
         $uploadRequest = $this->latestUsableRequest($applicant);
 
         if (! $uploadRequest instanceof ApplicantUploadRequest) {
-            return false;
+            return null;
         }
 
-        return $uploadRequest->forceFill([
-            'revoked_at' => now(),
-        ])->save();
+        return DB::transaction(function () use ($applicant, $uploadRequest): int {
+            $uploadRequest->forceFill([
+                'revoked_at' => now(),
+            ])->save();
+
+            return $this->removeUploadedDocument($applicant);
+        });
     }
 
     public function urlFor(Applicant $applicant, ApplicantUploadRequest $uploadRequest): string
@@ -90,6 +95,15 @@ class ApplicantAssessmentUploadLinkService
     public function assessmentFileDownloadUrlFor(Applicant $applicant): string
     {
         return $this->assessmentFileUrlFor($applicant).'?download=1';
+    }
+
+    private function removeUploadedDocument(Applicant $applicant): int
+    {
+        return $this->documentRemover->remove(
+            $applicant,
+            ApplicantDocument::TYPE_ASSESSMENT_TEST,
+            'assessment_test_uploads',
+        );
     }
 
     private function baseUrlFor(Applicant $applicant): string

@@ -240,6 +240,9 @@ class TalentAcquisitionController extends Controller
             'technicalTestFileUrl' => $technicalTestDocument instanceof ApplicantDocument
                 ? $technicalTestUploadLinkService->technicalTestFileUrlFor($applicant)
                 : null,
+            'technicalTestFileDownloadUrl' => $technicalTestDocument instanceof ApplicantDocument
+                ? $technicalTestUploadLinkService->technicalTestFileDownloadUrlFor($applicant)
+                : null,
             'technicalTestUploadRequest' => $technicalTestUploadRequest,
             'technicalTestUploadUrl' => $technicalTestUploadRequest?->hasLinkToken()
                 ? $technicalTestUploadLinkService->urlFor($applicant, $technicalTestUploadRequest)
@@ -482,13 +485,15 @@ class TalentAcquisitionController extends Controller
             403
         );
 
-        $isRevoked = $uploadLinkService->revokeLatestUsableRequest($applicant);
+        $removedDocumentCount = $uploadLinkService->revokeLatestUsableRequest($applicant);
 
         return back()->with(
-            $isRevoked ? 'status' : 'error',
-            $isRevoked
-                ? 'Link upload assessment berhasil direvoke.'
-                : 'Tidak ada link upload assessment aktif untuk direvoke.'
+            $removedDocumentCount === null ? 'error' : 'status',
+            match ($removedDocumentCount) {
+                null => 'Tidak ada link upload assessment aktif untuk direvoke.',
+                0 => 'Link upload assessment berhasil direvoke.',
+                default => 'Link upload assessment berhasil direvoke dan file yang sudah diupload dihapus.',
+            }
         );
     }
 
@@ -524,14 +529,16 @@ class TalentAcquisitionController extends Controller
             403
         );
 
-        $isRevoked = $technicalTestUploadLinkService->revokeLatestUsableRequest($applicant);
+        $removedDocumentCount = $technicalTestUploadLinkService->revokeLatestUsableRequest($applicant);
 
         return back()
             ->with(
-                $isRevoked ? 'status' : 'error',
-                $isRevoked
-                    ? 'Link upload technical test berhasil direvoke.'
-                    : 'Tidak ada link upload technical test aktif untuk direvoke.'
+                $removedDocumentCount === null ? 'error' : 'status',
+                match ($removedDocumentCount) {
+                    null => 'Tidak ada link upload technical test aktif untuk direvoke.',
+                    0 => 'Link upload technical test berhasil direvoke.',
+                    default => 'Link upload technical test berhasil direvoke dan file yang sudah diupload dihapus.',
+                }
             )
             ->with('assessment_active_tab', 'technical-test-tab');
     }

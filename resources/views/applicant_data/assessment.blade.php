@@ -465,16 +465,21 @@
     $assessmentFileDownloadUrl = $assessmentFileDownloadUrl ?? null;
     $assessmentFileIsImage = (bool) $assessmentDocument?->isImage();
     $assessmentFileIsPdf = (bool) $assessmentDocument?->isPdf();
-    $assessmentFileIcon = match ($assessmentDocument?->fileExtension()) {
+    $documentIcon = fn (?\App\Models\ApplicantDocument $document): string => match ($document?->fileExtension()) {
         'pdf' => 'bi-file-earmark-pdf',
         'doc', 'docx' => 'bi-file-earmark-word',
+        'xls', 'xlsx' => 'bi-file-earmark-excel',
         'zip', 'rar' => 'bi-file-earmark-zip',
         default => 'bi-file-earmark-check',
     };
+    $assessmentFileIcon = $documentIcon($assessmentDocument);
     $technicalTestUploadRequest = $technicalTestUploadRequest ?? null;
     $generatedTechnicalTestUploadUrl = session('technical_test_upload_url', $technicalTestUploadUrl ?? null);
     $technicalTestUploaded = filled($technicalTestFileUrl ?? null);
-    $technicalTestFileIsImage = str_starts_with((string) ($technicalTestDocument?->mime_type ?? ''), 'image/');
+    $technicalTestFileDownloadUrl = $technicalTestFileDownloadUrl ?? null;
+    $technicalTestFileIsImage = (bool) $technicalTestDocument?->isImage();
+    $technicalTestFileIsPdf = (bool) $technicalTestDocument?->isPdf();
+    $technicalTestFileIcon = $documentIcon($technicalTestDocument);
 @endphp
 
 <div class="page-title">
@@ -592,7 +597,7 @@
                                     </div>
                                     @if ($canManageAssessmentTest)
                                     <div class="applicant-assessment-panel-actions">
-                                        <form method="POST" action="{{ route('applicant.assessment.upload-request.store', $applicant) }}" @if ($assessmentUploaded) data-confirm-replace-file="{{ $assessmentDocument?->displayName() }}" @endif>
+                                        <form method="POST" action="{{ route('applicant.assessment.upload-request.store', $applicant) }}" @if ($assessmentUploaded) data-confirm-delete-file="{{ $assessmentDocument?->displayName() }}" data-confirm-title="Buat Link Baru?" data-confirm-button="Ya, hapus dan buat link" @endif>
                                             @csrf
                                             <button type="submit" class="btn btn-primary btn-sm">
                                                 <i class="bi bi-link-45deg me-1"></i>
@@ -606,7 +611,7 @@
                                             </button>
                                         @endif
                                         @if ($assessmentUploadRequest instanceof \App\Models\ApplicantUploadRequest)
-                                            <form method="POST" action="{{ route('applicant.assessment.upload-request.revoke', $applicant) }}">
+                                            <form method="POST" action="{{ route('applicant.assessment.upload-request.revoke', $applicant) }}" @if ($assessmentUploaded) data-confirm-delete-file="{{ $assessmentDocument?->displayName() }}" data-confirm-title="Revoke Link?" data-confirm-button="Ya, hapus dan revoke" @endif>
                                                 @csrf
                                                 @method('PATCH')
                                                 <button type="submit" class="btn btn-danger light btn-sm">
@@ -667,7 +672,7 @@
                                     </div>
                                     @if ($canEditTechnicalTest)
                                     <div class="applicant-assessment-panel-actions">
-                                        <form method="POST" action="{{ route('applicant.technical-test.upload-request.store', $applicant) }}" @if ($technicalTestUploaded) data-confirm-replace-file="{{ $technicalTestDocument?->displayName() }}" @endif>
+                                        <form method="POST" action="{{ route('applicant.technical-test.upload-request.store', $applicant) }}" @if ($technicalTestUploaded) data-confirm-delete-file="{{ $technicalTestDocument?->displayName() }}" data-confirm-title="Buat Link Baru?" data-confirm-button="Ya, hapus dan buat link" @endif>
                                             @csrf
                                             <button type="submit" class="btn btn-primary btn-sm">
                                                 <i class="bi bi-link-45deg me-1"></i>
@@ -681,7 +686,7 @@
                                             </button>
                                         @endif
                                         @if ($technicalTestUploadRequest instanceof \App\Models\ApplicantTechnicalTestUploadRequest)
-                                            <form method="POST" action="{{ route('applicant.technical-test.upload-request.revoke', $applicant) }}">
+                                            <form method="POST" action="{{ route('applicant.technical-test.upload-request.revoke', $applicant) }}" @if ($technicalTestUploaded) data-confirm-delete-file="{{ $technicalTestDocument?->displayName() }}" data-confirm-title="Revoke Link?" data-confirm-button="Ya, hapus dan revoke" @endif>
                                                 @csrf
                                                 @method('PATCH')
                                                 <button type="submit" class="btn btn-danger light btn-sm">
@@ -701,12 +706,29 @@
                                                     <img src="{{ $technicalTestFileUrl }}" alt="Hasil technical test {{ $applicant->full_name }}">
                                                 </a>
                                             </div>
+                                        @elseif ($technicalTestFileIsPdf)
+                                            <div class="applicant-assessment-preview">
+                                                <iframe src="{{ $technicalTestFileUrl }}" title="Hasil technical test {{ $applicant->full_name }}" loading="lazy"></iframe>
+                                            </div>
                                         @else
-                                            <i class="bi bi-file-earmark-check fs-3 d-block mb-2"></i>
+                                            <i class="bi {{ $technicalTestFileIcon }} fs-3 d-block mb-2"></i>
                                         @endif
                                         <div class="fw-semibold">Hasil technical test sudah diupload</div>
-                                        <div class="small">
-                                            <a href="{{ $technicalTestFileUrl }}" target="_blank" rel="noopener">{{ $technicalTestDocument?->original_name ?: basename((string) $technicalTestDocument?->file_path) }}</a>
+                                        <div class="small">{{ $technicalTestDocument?->displayName() }}</div>
+                                        @if (! $technicalTestFileIsImage && ! $technicalTestFileIsPdf)
+                                            <div class="small">File ini tidak bisa dipreview di browser, silakan download untuk membukanya.</div>
+                                        @endif
+                                        <div class="applicant-assessment-file-actions">
+                                            @if ($technicalTestFileIsImage || $technicalTestFileIsPdf)
+                                                <a href="{{ $technicalTestFileUrl }}" target="_blank" rel="noopener" class="btn btn-primary light btn-sm">
+                                                    <i class="bi bi-eye me-1"></i>
+                                                    Lihat File
+                                                </a>
+                                            @endif
+                                            <a href="{{ $technicalTestFileDownloadUrl }}" class="btn btn-primary btn-sm">
+                                                <i class="bi bi-download me-1"></i>
+                                                Download
+                                            </a>
                                         </div>
                                     @else
                                         <i class="bi bi-cloud-arrow-up fs-3 d-block mb-2"></i>
@@ -880,16 +902,16 @@
 @section('script')
     <script src="{{ asset('assets/vendor/sweetalert2/sweetalert2.min.js') }}"></script>
     <script>
-        document.querySelectorAll('form[data-confirm-replace-file]').forEach((form) => {
+        document.querySelectorAll('form[data-confirm-delete-file]').forEach((form) => {
             form.addEventListener('submit', async (event) => {
                 event.preventDefault();
 
                 const result = await Swal.fire({
-                    title: 'Buat Link Baru?',
-                    text: 'File "' + form.dataset.confirmReplaceFile + '" akan dihapus permanen dan link lama tidak berlaku lagi.',
+                    title: form.dataset.confirmTitle,
+                    text: 'File "' + form.dataset.confirmDeleteFile + '" akan dihapus permanen dan link yang sekarang tidak berlaku lagi.',
                     icon: 'warning',
                     showCancelButton: true,
-                    confirmButtonText: 'Ya, hapus dan buat link',
+                    confirmButtonText: form.dataset.confirmButton,
                     cancelButtonText: 'Batal',
                     confirmButtonColor: '#dc3545',
                     reverseButtons: true,

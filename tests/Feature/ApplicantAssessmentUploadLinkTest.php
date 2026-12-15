@@ -235,7 +235,7 @@ class ApplicantAssessmentUploadLinkTest extends TestCase
             ->assertDontSee('data-copy-value=', false);
     }
 
-    public function test_revoking_a_link_keeps_the_uploaded_file(): void
+    public function test_revoking_a_link_deletes_the_uploaded_file_and_resets_the_status(): void
     {
         Storage::fake('assessment_test_uploads');
         config(['filesystems.disks.assessment_test_uploads.root' => 'configured']);
@@ -245,9 +245,29 @@ class ApplicantAssessmentUploadLinkTest extends TestCase
 
         $this->actingAs(User::factory()->superAdministrator()->create())
             ->patch(route('applicant.assessment.upload-request.revoke', $applicant))
-            ->assertSessionHas('status', 'Link upload assessment berhasil direvoke.');
+            ->assertSessionHas('status', 'Link upload assessment berhasil direvoke dan file yang sudah diupload dihapus.');
 
-        $this->assertDatabaseHas('applicant_documents', ['applicant_id' => $applicant->id, 'document_type' => ApplicantDocument::TYPE_ASSESSMENT_TEST]);
+        $this->assertSame(0, $applicant->documents()->count());
+        Storage::disk('assessment_test_uploads')->assertMissing('uploaded-images/hasil.pdf');
+        $this->get(route('applicant.assessment', $applicant))
+            ->assertOk()
+            ->assertSee('Belum Upload')
+            ->assertDontSee('Sudah Upload')
+            ->assertDontSee('hasil.pdf');
+    }
+
+    public function test_revoking_without_an_active_link_keeps_the_uploaded_file(): void
+    {
+        Storage::fake('assessment_test_uploads');
+        config(['filesystems.disks.assessment_test_uploads.root' => 'configured']);
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        Storage::disk('assessment_test_uploads')->put('uploaded-images/hasil.pdf', 'content');
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->patch(route('applicant.assessment.upload-request.revoke', $applicant))
+            ->assertSessionHas('error', 'Tidak ada link upload assessment aktif untuk direvoke.');
+
+        $this->assertSame(1, $applicant->documents()->count());
         Storage::disk('assessment_test_uploads')->assertExists('uploaded-images/hasil.pdf');
     }
 
@@ -266,20 +286,23 @@ class ApplicantAssessmentUploadLinkTest extends TestCase
             ->once();
     }
 
-    public function test_generate_button_asks_for_confirmation_only_when_a_file_exists(): void
+    public function test_generate_and_revoke_ask_for_confirmation_only_when_a_file_exists(): void
     {
         $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        $applicant->uploadRequests()->create(['expires_at' => now()->addDays(7)]);
         $superAdministrator = User::factory()->superAdministrator()->create();
 
         $this->actingAs($superAdministrator)
             ->get(route('applicant.assessment', $applicant))
-            ->assertSee('data-confirm-replace-file="hasil.pdf"', false);
+            ->assertSee('data-confirm-delete-file="hasil.pdf" data-confirm-title="Buat Link Baru?"', false)
+            ->assertSee('data-confirm-delete-file="hasil.pdf" data-confirm-title="Revoke Link?"', false);
 
         $applicant->documents()->delete();
 
         $this->actingAs($superAdministrator)
             ->get(route('applicant.assessment', $applicant))
-            ->assertDontSee('data-confirm-replace-file="', false);
+            ->assertSee('Revoke Link')
+            ->assertDontSee('data-confirm-delete-file="', false);
     }
 
     private function createApplicantWithAssessmentDocument(string $originalName, string $mimeType): Applicant

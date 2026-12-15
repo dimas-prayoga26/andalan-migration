@@ -11,6 +11,7 @@ use App\Models\JobVacancy;
 use App\Models\User;
 use App\Services\ApplicantTechnicalTestUploadLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ApplicantTechnicalTestUploadLinkTest extends TestCase
@@ -22,10 +23,12 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
         $applicant = new Applicant(['brand_key' => 'tms']);
         $applicant->id = '11111111-1111-8111-8111-111111111111';
         $service = app(ApplicantTechnicalTestUploadLinkService::class);
+        $uploadRequest = new ApplicantTechnicalTestUploadRequest;
+        $uploadRequest->id = '22222222-2222-8222-8222-222222222222';
 
         $this->assertSame(
-            'https://technical-test.tims.co.id/'.$applicant->id.'/upload-file/verify-applicant',
-            $service->urlFor($applicant),
+            'https://technical-test.tims.co.id/'.$applicant->id.'/upload-file/verify-applicant?token='.$uploadRequest->linkToken(),
+            $service->urlFor($applicant, $uploadRequest),
         );
         $this->assertSame(
             'https://technical-test.tims.co.id/'.$applicant->id.'/technical-test-file',
@@ -35,8 +38,8 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
         $applicant->brand_key = 'unknown-brand';
 
         $this->assertSame(
-            'https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant',
-            $service->urlFor($applicant),
+            'https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant?token='.$uploadRequest->linkToken(),
+            $service->urlFor($applicant, $uploadRequest),
         );
     }
 
@@ -68,10 +71,14 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
             ->from(route('applicant.assessment', $applicant))
             ->post(route('applicant.technical-test.upload-request.store', $applicant))
             ->assertRedirect(route('applicant.assessment', $applicant))
-            ->assertSessionHas('technical_test_upload_url', 'https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant')
+            ->assertSessionHas('technical_test_upload_url')
             ->assertSessionHas('assessment_active_tab', 'technical-test-tab');
 
         $uploadRequest = ApplicantTechnicalTestUploadRequest::query()->sole();
+        $this->assertSame(
+            'https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant?token='.$uploadRequest->linkToken(),
+            session('technical_test_upload_url'),
+        );
         $this->assertSame((string) $pic->id, (string) $uploadRequest->created_by);
         $this->assertTrue($uploadRequest->isUsable());
 
@@ -82,6 +89,32 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
             ->assertSessionHas('status', 'Link upload technical test berhasil direvoke.');
 
         $this->assertNotNull($uploadRequest->refresh()->revoked_at);
+    }
+
+    public function test_generating_again_deletes_only_the_old_technical_test_file(): void
+    {
+        Storage::fake('technical_test_uploads');
+        config(['filesystems.disks.technical_test_uploads.root' => 'configured']);
+        $applicant = $this->createApplicant(ApplicantStatus::VALUE_TECHNICAL_TEST);
+        $assessmentDocument = ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_ASSESSMENT_TEST,
+            'file_path' => 'uploaded-images/assessment.pdf',
+        ]);
+        ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_TECHNICAL_TEST,
+            'file_path' => 'uploaded-technical-tests/technical.zip',
+        ]);
+        Storage::disk('technical_test_uploads')->put('uploaded-technical-tests/technical.zip', 'old');
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->post(route('applicant.technical-test.upload-request.store', $applicant))
+            ->assertSessionHas('status', 'Link upload technical test baru berhasil dibuat dan file lama sudah dihapus.');
+
+        $this->assertModelExists($assessmentDocument);
+        $this->assertSame(1, $applicant->documents()->count());
+        Storage::disk('technical_test_uploads')->assertMissing('uploaded-technical-tests/technical.zip');
     }
 
     public function test_pic_cannot_generate_technical_test_link_outside_technical_test_stage(): void
@@ -121,7 +154,7 @@ class ApplicantTechnicalTestUploadLinkTest extends TestCase
             ->assertSee('Upload hasil technical test')
             ->assertSee(route('applicant.technical-test.upload-request.store', $applicant), false)
             ->assertSee(route('applicant.technical-test.upload-request.revoke', $applicant), false)
-            ->assertSee('https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant', false);
+            ->assertSee('https://technical-test.rnb.co.id/'.$applicant->id.'/upload-file/verify-applicant?token=', false);
 
         ApplicantDocument::query()->create([
             'applicant_id' => $applicant->id,

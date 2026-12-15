@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Models\ApplicantUploadRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -10,12 +11,16 @@ use Illuminate\Support\Str;
 
 class ApplicantAssessmentUploadLinkService
 {
+    public function __construct(private ApplicantUploadedDocumentRemover $documentRemover) {}
+
     /**
-     * @return array{uploadRequest: ApplicantUploadRequest, url: string}
+     * Replaces the active link. The previously uploaded file is deleted so the new link accepts an upload again.
+     *
+     * @return array{uploadRequest: ApplicantUploadRequest, url: string, removedDocumentCount: int}
      */
     public function create(Applicant $applicant, ?User $creator): array
     {
-        $uploadRequest = DB::transaction(function () use ($applicant, $creator): ApplicantUploadRequest {
+        [$uploadRequest, $removedDocumentCount] = DB::transaction(function () use ($applicant, $creator): array {
             $applicant->uploadRequests()
                 ->whereNull('used_at')
                 ->whereNull('revoked_at')
@@ -24,16 +29,24 @@ class ApplicantAssessmentUploadLinkService
                     'updated_at' => now(),
                 ]);
 
-            return $applicant->uploadRequests()->create([
-                'token_hash' => $this->uniqueTokenHash(),
+            $removedDocumentCount = $this->documentRemover->remove(
+                $applicant,
+                ApplicantDocument::TYPE_ASSESSMENT_TEST,
+                'assessment_test_uploads',
+            );
+
+            $uploadRequest = $applicant->uploadRequests()->create([
                 'expires_at' => now()->addDays((int) config('assessment_test_upload.expires_in_days', 7)),
                 'created_by' => $creator?->id,
             ]);
+
+            return [$uploadRequest, $removedDocumentCount];
         });
 
         return [
             'uploadRequest' => $uploadRequest,
-            'url' => $this->urlFor($applicant),
+            'url' => $this->urlFor($applicant, $uploadRequest),
+            'removedDocumentCount' => $removedDocumentCount,
         ];
     }
 
@@ -60,11 +73,11 @@ class ApplicantAssessmentUploadLinkService
         ])->save();
     }
 
-    public function urlFor(Applicant $applicant): string
+    public function urlFor(Applicant $applicant, ApplicantUploadRequest $uploadRequest): string
     {
         return rtrim($this->baseUrlFor($applicant), '/')
             .'/'.$applicant->getKey()
-            .'/upload-file/verify-applicant';
+            .'/upload-file/verify-applicant?token='.$uploadRequest->linkToken();
     }
 
     public function assessmentFileUrlFor(Applicant $applicant): string
@@ -99,14 +112,5 @@ class ApplicantAssessmentUploadLinkService
         }
 
         return (string) config('assessment_test_upload.default_brand', 'rnb');
-    }
-
-    private function uniqueTokenHash(): string
-    {
-        do {
-            $tokenHash = hash('sha256', Str::random(64));
-        } while (ApplicantUploadRequest::query()->where('token_hash', $tokenHash)->exists());
-
-        return $tokenHash;
     }
 }

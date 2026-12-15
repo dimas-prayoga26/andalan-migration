@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Applicant;
+use App\Models\ApplicantDocument;
 use App\Models\ApplicantTechnicalTestUploadRequest;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -14,12 +15,16 @@ use Illuminate\Support\Str;
  */
 class ApplicantTechnicalTestUploadLinkService
 {
+    public function __construct(private ApplicantUploadedDocumentRemover $documentRemover) {}
+
     /**
-     * @return array{uploadRequest: ApplicantTechnicalTestUploadRequest, url: string}
+     * Replaces the active link. The previously uploaded file is deleted so the new link accepts an upload again.
+     *
+     * @return array{uploadRequest: ApplicantTechnicalTestUploadRequest, url: string, removedDocumentCount: int}
      */
     public function create(Applicant $applicant, ?User $creator): array
     {
-        $uploadRequest = DB::transaction(function () use ($applicant, $creator): ApplicantTechnicalTestUploadRequest {
+        [$uploadRequest, $removedDocumentCount] = DB::transaction(function () use ($applicant, $creator): array {
             $applicant->technicalTestUploadRequests()
                 ->whereNull('used_at')
                 ->whereNull('revoked_at')
@@ -28,16 +33,24 @@ class ApplicantTechnicalTestUploadLinkService
                     'updated_at' => now(),
                 ]);
 
-            return $applicant->technicalTestUploadRequests()->create([
-                'token_hash' => $this->uniqueTokenHash(),
+            $removedDocumentCount = $this->documentRemover->remove(
+                $applicant,
+                ApplicantDocument::TYPE_TECHNICAL_TEST,
+                'technical_test_uploads',
+            );
+
+            $uploadRequest = $applicant->technicalTestUploadRequests()->create([
                 'expires_at' => now()->addDays((int) config('technical_test_upload.expires_in_days', 7)),
                 'created_by' => $creator?->id,
             ]);
+
+            return [$uploadRequest, $removedDocumentCount];
         });
 
         return [
             'uploadRequest' => $uploadRequest,
-            'url' => $this->urlFor($applicant),
+            'url' => $this->urlFor($applicant, $uploadRequest),
+            'removedDocumentCount' => $removedDocumentCount,
         ];
     }
 
@@ -64,11 +77,11 @@ class ApplicantTechnicalTestUploadLinkService
         ])->save();
     }
 
-    public function urlFor(Applicant $applicant): string
+    public function urlFor(Applicant $applicant, ApplicantTechnicalTestUploadRequest $uploadRequest): string
     {
         return rtrim($this->baseUrlFor($applicant), '/')
             .'/'.$applicant->getKey()
-            .'/upload-file/verify-applicant';
+            .'/upload-file/verify-applicant?token='.$uploadRequest->linkToken();
     }
 
     public function technicalTestFileUrlFor(Applicant $applicant): string
@@ -98,14 +111,5 @@ class ApplicantTechnicalTestUploadLinkService
         }
 
         return (string) config('technical_test_upload.default_brand', 'rnb');
-    }
-
-    private function uniqueTokenHash(): string
-    {
-        do {
-            $tokenHash = hash('sha256', Str::random(64));
-        } while (ApplicantTechnicalTestUploadRequest::query()->where('token_hash', $tokenHash)->exists());
-
-        return $tokenHash;
     }
 }

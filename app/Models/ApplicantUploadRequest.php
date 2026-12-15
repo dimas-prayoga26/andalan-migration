@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\GeneratesCustomSequenceUuid;
+use App\Models\Concerns\HasUploadLinkToken;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class ApplicantUploadRequest extends Model
 {
     use GeneratesCustomSequenceUuid;
+    use HasUploadLinkToken;
 
     protected $table = 'applicant_assessment_test_upload_requests';
 
@@ -44,6 +46,10 @@ class ApplicantUploadRequest extends Model
         static::creating(function (self $uploadRequest): void {
             if (! is_string($uploadRequest->id) || trim($uploadRequest->id) === '') {
                 $uploadRequest->id = static::generateCustomSequenceUuid('id');
+            }
+
+            if (blank($uploadRequest->token_hash)) {
+                $uploadRequest->token_hash = $uploadRequest->linkTokenHash();
             }
         });
     }

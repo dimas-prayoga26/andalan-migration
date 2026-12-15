@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Models\Concerns\GeneratesCustomSequenceUuid;
+use App\Models\Concerns\HasUploadLinkToken;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class ApplicantTechnicalTestUploadRequest extends Model
 {
     use GeneratesCustomSequenceUuid;
+    use HasUploadLinkToken;
 
     protected $fillable = [
         'applicant_id',
@@ -41,6 +43,10 @@ class ApplicantTechnicalTestUploadRequest extends Model
         static::creating(function (self $uploadRequest): void {
             if (! is_string($uploadRequest->id) || trim($uploadRequest->id) === '') {
                 $uploadRequest->id = static::generateCustomSequenceUuid('id');
+            }
+
+            if (blank($uploadRequest->token_hash)) {
+                $uploadRequest->token_hash = $uploadRequest->linkTokenHash();
             }
         });
     }

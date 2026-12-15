@@ -8,8 +8,6 @@ use App\Models\ApplicantAssessment;
 use App\Models\ApplicantDocument;
 use App\Models\ApplicantFinalAssessment;
 use App\Models\ApplicantStatus;
-use App\Models\ApplicantTechnicalTestUploadRequest;
-use App\Models\ApplicantUploadRequest;
 use App\Models\Company;
 use App\Models\JobVacancy;
 use App\Models\MailAccessAccount;
@@ -235,16 +233,16 @@ class TalentAcquisitionController extends Controller
                 ? $uploadLinkService->assessmentFileDownloadUrlFor($applicant)
                 : null,
             'assessmentUploadRequest' => $assessmentUploadRequest,
-            'assessmentUploadUrl' => $assessmentUploadRequest instanceof ApplicantUploadRequest
-                ? $uploadLinkService->urlFor($applicant)
+            'assessmentUploadUrl' => $assessmentUploadRequest?->hasLinkToken()
+                ? $uploadLinkService->urlFor($applicant, $assessmentUploadRequest)
                 : null,
             'technicalTestDocument' => $technicalTestDocument,
             'technicalTestFileUrl' => $technicalTestDocument instanceof ApplicantDocument
                 ? $technicalTestUploadLinkService->technicalTestFileUrlFor($applicant)
                 : null,
             'technicalTestUploadRequest' => $technicalTestUploadRequest,
-            'technicalTestUploadUrl' => $technicalTestUploadRequest instanceof ApplicantTechnicalTestUploadRequest
-                ? $technicalTestUploadLinkService->urlFor($applicant)
+            'technicalTestUploadUrl' => $technicalTestUploadRequest?->hasLinkToken()
+                ? $technicalTestUploadLinkService->urlFor($applicant, $technicalTestUploadRequest)
                 : null,
             'hrCriteria' => $hrCriteria,
             'hrInterviewScore' => $assessmentScoreService->scoreForSection(
@@ -467,7 +465,9 @@ class TalentAcquisitionController extends Controller
         $uploadLink = $uploadLinkService->create($applicant, $request->user());
 
         return back()
-            ->with('status', 'Link upload assessment berhasil dibuat.')
+            ->with('status', $uploadLink['removedDocumentCount'] > 0
+                ? 'Link upload assessment baru berhasil dibuat dan file lama sudah dihapus.'
+                : 'Link upload assessment berhasil dibuat.')
             ->with('assessment_upload_url', $uploadLink['url']);
     }
 
@@ -506,7 +506,9 @@ class TalentAcquisitionController extends Controller
         $uploadLink = $technicalTestUploadLinkService->create($applicant, $request->user());
 
         return back()
-            ->with('status', 'Link upload technical test berhasil dibuat.')
+            ->with('status', $uploadLink['removedDocumentCount'] > 0
+                ? 'Link upload technical test baru berhasil dibuat dan file lama sudah dihapus.'
+                : 'Link upload technical test berhasil dibuat.')
             ->with('technical_test_upload_url', $uploadLink['url'])
             ->with('assessment_active_tab', 'technical-test-tab');
     }

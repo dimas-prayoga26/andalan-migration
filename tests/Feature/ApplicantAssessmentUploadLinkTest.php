@@ -11,7 +11,9 @@ use App\Models\User;
 use App\Services\ApplicantAssessmentUploadLinkService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ApplicantAssessmentUploadLinkTest extends TestCase
@@ -55,11 +57,13 @@ class ApplicantAssessmentUploadLinkTest extends TestCase
         $applicant->id = '11111111-1111-8111-8111-111111111111';
 
         $service = app(ApplicantAssessmentUploadLinkService::class);
-        $url = $service->urlFor($applicant);
+        $uploadRequest = new ApplicantUploadRequest;
+        $uploadRequest->id = '22222222-2222-8222-8222-222222222222';
+        $url = $service->urlFor($applicant, $uploadRequest);
         $assessmentFileUrl = $service->assessmentFileUrlFor($applicant);
 
         $this->assertSame(
-            'https://assessment-test.coffeeniskala.com/'.$applicant->id.'/upload-file/verify-applicant',
+            'https://assessment-test.coffeeniskala.com/'.$applicant->id.'/upload-file/verify-applicant?token='.$uploadRequest->linkToken(),
             $url,
         );
         $this->assertSame(
@@ -158,13 +162,124 @@ class ApplicantAssessmentUploadLinkTest extends TestCase
         $this->assertStringContainsString('assessmentFileUrlFor', $service);
         $this->assertStringContainsString('revokeLatestUsableRequest', $service);
         $this->assertStringContainsString("'revoked_at' => now()", $service);
-        $this->assertStringContainsString("'token_hash' => \$this->uniqueTokenHash()", $service);
+        $this->assertStringContainsString('$uploadRequest->linkToken()', $service);
         $this->assertStringContainsString('Generate Link Upload', $view);
         $this->assertStringContainsString('Revoke Link', $view);
         $this->assertStringContainsString("@method('PATCH')", $view);
         $this->assertStringContainsString('assessmentUploadUrl', $view);
         $this->assertStringContainsString('assessmentFileUrl', $view);
         $this->assertStringContainsString('Sudah Upload', $view);
+    }
+
+    public function test_generating_again_creates_a_different_link_and_deletes_only_the_old_assessment_file(): void
+    {
+        Storage::fake('assessment_test_uploads');
+        config(['filesystems.disks.assessment_test_uploads.root' => 'configured']);
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        $otherApplicant = $this->createApplicantWithAssessmentDocument('other.pdf', 'application/pdf');
+        $technicalDocument = ApplicantDocument::query()->create([
+            'applicant_id' => $applicant->id,
+            'document_type' => ApplicantDocument::TYPE_TECHNICAL_TEST,
+            'file_path' => 'uploaded-technical-tests/technical.pdf',
+        ]);
+        Storage::disk('assessment_test_uploads')->put('uploaded-images/hasil.pdf', 'old');
+        Storage::disk('assessment_test_uploads')->put('uploaded-images/other.pdf', 'other');
+        $firstLink = app(ApplicantAssessmentUploadLinkService::class)->create($otherApplicant, null);
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->post(route('applicant.assessment.upload-request.store', $applicant))
+            ->assertSessionHas('status', 'Link upload assessment baru berhasil dibuat dan file lama sudah dihapus.');
+        $firstUrl = session('assessment_upload_url');
+        $firstRequest = $applicant->uploadRequests()->sole();
+
+        $this->post(route('applicant.assessment.upload-request.store', $applicant))
+            ->assertSessionHas('status', 'Link upload assessment berhasil dibuat.');
+        $secondUrl = session('assessment_upload_url');
+
+        $this->assertNotSame($firstUrl, $secondUrl);
+        $this->assertNotNull($firstRequest->refresh()->revoked_at);
+        $this->assertNull($firstLink['uploadRequest']->refresh()->revoked_at);
+        $this->assertDatabaseMissing('applicant_documents', ['applicant_id' => $applicant->id, 'document_type' => ApplicantDocument::TYPE_ASSESSMENT_TEST]);
+        $this->assertModelExists($technicalDocument);
+        Storage::disk('assessment_test_uploads')->assertMissing('uploaded-images/hasil.pdf');
+        $this->assertSame(1, $firstLink['removedDocumentCount']);
+    }
+
+    public function test_link_token_matches_the_stored_hash_and_is_offered_for_copying(): void
+    {
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        $link = app(ApplicantAssessmentUploadLinkService::class)->create($applicant, null);
+        parse_str((string) parse_url($link['url'], PHP_URL_QUERY), $query);
+
+        $this->assertSame($link['uploadRequest']->token_hash, hash('sha256', $query['token']));
+        $this->assertTrue($link['uploadRequest']->fresh()->hasLinkToken());
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->get(route('applicant.assessment', $applicant))
+            ->assertOk()
+            ->assertSee('data-copy-value="'.$link['url'].'"', false);
+    }
+
+    public function test_link_created_before_tokens_is_not_offered_for_copying(): void
+    {
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        $applicant->uploadRequests()->create([
+            'token_hash' => hash('sha256', 'legacy-random-token'),
+            'expires_at' => now()->addDays(7),
+        ]);
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->get(route('applicant.assessment', $applicant))
+            ->assertOk()
+            ->assertSee('Revoke Link')
+            ->assertDontSee('data-copy-value=', false);
+    }
+
+    public function test_revoking_a_link_keeps_the_uploaded_file(): void
+    {
+        Storage::fake('assessment_test_uploads');
+        config(['filesystems.disks.assessment_test_uploads.root' => 'configured']);
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        Storage::disk('assessment_test_uploads')->put('uploaded-images/hasil.pdf', 'content');
+        $applicant->uploadRequests()->create(['expires_at' => now()->addDays(7)]);
+
+        $this->actingAs(User::factory()->superAdministrator()->create())
+            ->patch(route('applicant.assessment.upload-request.revoke', $applicant))
+            ->assertSessionHas('status', 'Link upload assessment berhasil direvoke.');
+
+        $this->assertDatabaseHas('applicant_documents', ['applicant_id' => $applicant->id, 'document_type' => ApplicantDocument::TYPE_ASSESSMENT_TEST]);
+        Storage::disk('assessment_test_uploads')->assertExists('uploaded-images/hasil.pdf');
+    }
+
+    public function test_unconfigured_upload_disk_is_logged_and_does_not_block_a_new_link(): void
+    {
+        Log::spy();
+        config(['filesystems.disks.assessment_test_uploads.root' => null]);
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+
+        $link = app(ApplicantAssessmentUploadLinkService::class)->create($applicant, null);
+
+        $this->assertTrue($link['uploadRequest']->isUsable());
+        $this->assertSame(0, $applicant->documents()->count());
+        Log::shouldHaveReceived('warning')
+            ->withArgs(fn (string $message, array $context): bool => $context['file_paths'] === ['uploaded-images/hasil.pdf'])
+            ->once();
+    }
+
+    public function test_generate_button_asks_for_confirmation_only_when_a_file_exists(): void
+    {
+        $applicant = $this->createApplicantWithAssessmentDocument('hasil.pdf', 'application/pdf');
+        $superAdministrator = User::factory()->superAdministrator()->create();
+
+        $this->actingAs($superAdministrator)
+            ->get(route('applicant.assessment', $applicant))
+            ->assertSee('data-confirm-replace-file="hasil.pdf"', false);
+
+        $applicant->documents()->delete();
+
+        $this->actingAs($superAdministrator)
+            ->get(route('applicant.assessment', $applicant))
+            ->assertDontSee('data-confirm-replace-file="', false);
     }
 
     private function createApplicantWithAssessmentDocument(string $originalName, string $mimeType): Applicant

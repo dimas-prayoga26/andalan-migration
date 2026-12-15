@@ -592,7 +592,7 @@
                                     </div>
                                     @if ($canManageAssessmentTest)
                                     <div class="applicant-assessment-panel-actions">
-                                        <form method="POST" action="{{ route('applicant.assessment.upload-request.store', $applicant) }}">
+                                        <form method="POST" action="{{ route('applicant.assessment.upload-request.store', $applicant) }}" @if ($assessmentUploaded) data-confirm-replace-file="{{ $assessmentDocument?->displayName() }}" @endif>
                                             @csrf
                                             <button type="submit" class="btn btn-primary btn-sm">
                                                 <i class="bi bi-link-45deg me-1"></i>
@@ -667,7 +667,7 @@
                                     </div>
                                     @if ($canEditTechnicalTest)
                                     <div class="applicant-assessment-panel-actions">
-                                        <form method="POST" action="{{ route('applicant.technical-test.upload-request.store', $applicant) }}">
+                                        <form method="POST" action="{{ route('applicant.technical-test.upload-request.store', $applicant) }}" @if ($technicalTestUploaded) data-confirm-replace-file="{{ $technicalTestDocument?->displayName() }}" @endif>
                                             @csrf
                                             <button type="submit" class="btn btn-primary btn-sm">
                                                 <i class="bi bi-link-45deg me-1"></i>
@@ -878,7 +878,30 @@
 @endsection
 
 @section('script')
+    <script src="{{ asset('assets/vendor/sweetalert2/sweetalert2.min.js') }}"></script>
     <script>
+        document.querySelectorAll('form[data-confirm-replace-file]').forEach((form) => {
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+
+                const result = await Swal.fire({
+                    title: 'Buat Link Baru?',
+                    text: 'File "' + form.dataset.confirmReplaceFile + '" akan dihapus permanen dan link lama tidak berlaku lagi.',
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, hapus dan buat link',
+                    cancelButtonText: 'Batal',
+                    confirmButtonColor: '#dc3545',
+                    reverseButtons: true,
+                    focusCancel: true,
+                });
+
+                if (result.isConfirmed) {
+                    form.submit();
+                }
+            });
+        });
+
         document.querySelectorAll('[data-copy-assessment-link]').forEach((button) => {
             button.addEventListener('click', async () => {
                 const value = button.dataset.copyValue || '';

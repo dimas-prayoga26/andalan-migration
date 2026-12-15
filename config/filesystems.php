@@ -47,6 +47,20 @@ return [
             'report' => false,
         ],
 
+        'assessment_test_uploads' => [
+            'driver' => 'local',
+            'root' => env('ASSESSMENT_TEST_UPLOAD_ROOT'),
+            'throw' => false,
+            'report' => false,
+        ],
+
+        'technical_test_uploads' => [
+            'driver' => 'local',
+            'root' => env('TECHNICAL_TEST_UPLOAD_ROOT'),
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

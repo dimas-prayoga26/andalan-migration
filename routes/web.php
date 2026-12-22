@@ -8,6 +8,12 @@ use App\Http\Controllers\AdminAttendance\AttendanceRecapController as AdminAtten
 use App\Http\Controllers\AppNotificationController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AuthorizationController;
+use App\Http\Controllers\Cms\SocialMediaCaptionController as CmsSocialMediaCaptionController;
+use App\Http\Controllers\Cms\SocialMediaConnectionController as CmsSocialMediaConnectionController;
+use App\Http\Controllers\Cms\SocialMediaController as CmsSocialMediaController;
+use App\Http\Controllers\Cms\SocialMediaHubController as CmsSocialMediaHubController;
+use App\Http\Controllers\Cms\SocialMediaImageController as CmsSocialMediaImageController;
+use App\Http\Controllers\Cms\SocialMediaPostController as CmsSocialMediaPostController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DirectorAttendance\DirectorAttendanceController;
 use App\Http\Controllers\DirectorAttendance\DirectorAttendanceOvertimeController;
@@ -220,6 +226,36 @@ Route::middleware('auth')->group(function (): void {
             Route::patch('/takeovers/{mailAccountTakeover}/revoke', [EmailManagementController::class, 'revokeTakeover'])->name('takeovers.revoke');
             Route::delete('/takeovers/{mailAccountTakeover}', [EmailManagementController::class, 'destroyTakeover'])->name('takeovers.destroy');
         });
+
+    // CMS
+    Route::middleware('position.permission:view-cms')->prefix('cms')->name('cms.')->group(function (): void {
+        Route::get('/', fn () => redirect()->route('cms.social-media-hub.index'))->name('index');
+        Route::get('social-media-hub', [CmsSocialMediaHubController::class, 'index'])->name('social-media-hub.index');
+        Route::post('social-media-hub/connections', [CmsSocialMediaConnectionController::class, 'store'])->name('social-media-hub.connections.store');
+        Route::get('social-media-hub/connections/callback', [CmsSocialMediaConnectionController::class, 'callback'])->name('social-media-hub.connections.callback');
+        Route::get('social-media-hub/{socialMediaAccount}/analytics', [CmsSocialMediaHubController::class, 'analytics'])->name('social-media-hub.analytics');
+        Route::get('social-media-posts', [CmsSocialMediaPostController::class, 'index'])->name('social-media-posts.index');
+        Route::get('social-media-posts/create', [CmsSocialMediaPostController::class, 'create'])->name('social-media-posts.create');
+        Route::post('social-media-posts', [CmsSocialMediaPostController::class, 'store'])->name('social-media-posts.store');
+        Route::middleware('throttle:20,1')->group(function (): void {
+            Route::post('social-media-posts/captions', [CmsSocialMediaCaptionController::class, 'store'])->name('social-media-posts.captions.store');
+            Route::post('social-media-posts/captions/revise', [CmsSocialMediaCaptionController::class, 'revise'])->name('social-media-posts.captions.revise');
+            Route::post('social-media-posts/images', [CmsSocialMediaImageController::class, 'store'])->name('social-media-posts.images.store');
+            Route::post('social-media-posts/images/revise', [CmsSocialMediaImageController::class, 'revise'])->name('social-media-posts.images.revise');
+        });
+        Route::get('social-media-posts/{postId}/insights', [CmsSocialMediaPostController::class, 'insights'])
+            ->where('postId', '[A-Za-z0-9_-]+')
+            ->name('social-media-posts.insights');
+        Route::delete('social-media-posts/{postId}', [CmsSocialMediaPostController::class, 'destroy'])
+            ->where('postId', '[A-Za-z0-9_-]+')
+            ->name('social-media-posts.destroy');
+        Route::get('social-media/datatable', [CmsSocialMediaController::class, 'datatable'])->name('social-media.datatable');
+        Route::post('social-media/{socialMediaAccount}/disconnect', [CmsSocialMediaController::class, 'disconnect'])->name('social-media.disconnect');
+        Route::post('social-media/{socialMediaAccount}/connect', [CmsSocialMediaConnectionController::class, 'reconnect'])->name('social-media.connect');
+        Route::resource('social-media', CmsSocialMediaController::class)
+            ->except(['show'])
+            ->parameters(['social-media' => 'socialMediaAccount']);
+    });
 
     // Settings
     Route::middleware('position.permission:view-settings')->prefix('settings')->name('settings.')->group(function (): void {

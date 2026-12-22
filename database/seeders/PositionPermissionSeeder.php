@@ -61,6 +61,7 @@ class PositionPermissionSeeder extends Seeder
             ['section' => 'HR Management', 'label' => 'Authorization', 'permission' => 'view-authorization'],
             ['section' => 'HR Management', 'label' => 'Employee Database', 'permission' => 'view-employee-database'],
             ['section' => 'HR Management', 'label' => 'Talent Acquisition', 'permission' => 'view-talent-acquisition'],
+            ['section' => 'CMS', 'label' => 'CMS', 'permission' => 'view-cms'],
             ['section' => 'Setting', 'label' => 'Setting', 'permission' => 'view-settings'],
             ['section' => 'Finance Management', 'label' => 'Payroll', 'permission' => 'view-payroll'],
             ['section' => 'Finance Management', 'label' => 'Employee Services', 'permission' => 'view-employee-services'],

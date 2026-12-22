@@ -2,11 +2,13 @@
 
 namespace App\Providers;
 
+use Anthropic\Client as ClaudeClient;
 use App\Support\Branding\HostBrandingResolver;
 use App\View\Composers\AttendanceProfileComposer;
 use App\View\Composers\HeaderProfileComposer;
 use App\View\Composers\ProjectManagementProfileComposer;
 use App\View\Composers\SidebarPermissionComposer;
+use GuzzleHttp\Client as HttpClient;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Support\Facades\Auth;
@@ -20,7 +22,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(ClaudeClient::class, fn (): ClaudeClient => new ClaudeClient(
+            apiKey: (string) config('services.anthropic.key'),
+            requestOptions: [
+                'transporter' => new HttpClient(['timeout' => (int) config('services.anthropic.timeout')]),
+                'maxRetries' => 1,
+            ],
+        ));
     }
 
     /**

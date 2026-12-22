@@ -80,6 +80,11 @@ class Company extends Model
         return $this->hasMany(CompanyAsset::class, 'company_id', 'id');
     }
 
+    public function socialMediaAccounts(): HasMany
+    {
+        return $this->hasMany(SocialMediaAccount::class, 'company_id', 'id');
+    }
+
     /**
      * Brand keys from config/career_brands.php, which match company names case-insensitively.
      *

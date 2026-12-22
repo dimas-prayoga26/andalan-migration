@@ -140,6 +140,9 @@ var Gymove = function(){
 			currentSidebarPath = '/admin-attendance/overview';
 		} else if (currentPath === '/project-management' || currentPath.startsWith('/project-management/')) {
 			currentSidebarPath = '/project-management/overview';
+		} else if (currentPath.startsWith('/cms/social-media')) {
+			// Hub, Accounts and Posts share the one Social Media menu, which links to the Hub.
+			currentSidebarPath = '/cms/social-media-hub';
 		}
 
 		$("ul#menu a").each(function() {

@@ -45,4 +45,24 @@ return [
         'api_key' => env('IPDATA_API_KEY', 'b549a55faa524dfb28a1d6ff730fa245baa3262b0a3d836b8031464e'),
     ],
 
+    /*
+    | Self-hosted Postiz public API used by the CMS social media menus. The URL is the full public API base,
+    | for example https://postiz.example.com/api/public/v1, and the key comes from Postiz Settings.
+    */
+    'postiz' => [
+        'url' => env('POSTIZ_API_URL'),
+        'key' => env('POSTIZ_API_KEY'),
+        'timeout' => (int) env('POSTIZ_TIMEOUT', 15),
+    ],
+
+    /*
+    | Claude API used to write captions and design images in the CMS. The key comes from the Claude Console, not from a claude.ai plan,
+    | and the timeout is in seconds. Without a key, AI is turned off.
+    */
+    'anthropic' => [
+        'key' => env('ANTHROPIC_API_KEY'),
+        'model' => env('ANTHROPIC_MODEL', 'claude-opus-5-5'),
+        'timeout' => (int) env('ANTHROPIC_TIMEOUT', 180),
+    ],
+
 ];

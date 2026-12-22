@@ -21,6 +21,8 @@ class CreateDataButtonColorTest extends TestCase
             'create takeover access' => ['email-management/index.blade.php', 'class="btn light btn-success btn-sm ms-auto" data-bs-toggle="modal" data-bs-target="#createTakeoverModal"'],
             'add overtime' => ['pic_attendance/overtime/index.blade.php', 'class="btn light btn-success btn-sm me-1" data-bs-toggle="modal" data-bs-target="#picAddOvertimeModal"'],
             'add project' => ['project_management/projects/index.blade.php', 'class="btn light btn-success btn-sm project-add-button"'],
+            'add social media from hub' => ['cms/social-media-hub/partials/connect-button.blade.php', '<button type="button" class="btn light btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#socialMediaConnectModal">'],
+            'create social media post' => ['cms/social-media-posts/index.blade.php', '<a href="{{ route(\'cms.social-media-posts.create\') }}" class="btn light btn-success btn-sm">'],
             'add attendance rule' => ['settings/attendance-rules/index.blade.php', '<a href="{{ route(\'settings.attendance-rules.create\') }}" class="btn light btn-success btn-sm">'],
             'add company' => ['settings/companies/index.blade.php', '<a href="{{ route(\'settings.companies.create\') }}" class="btn light btn-success btn-sm">'],
             'add office location' => ['settings/office-locations/index.blade.php', '<a href="{{ route(\'settings.office-locations.create\') }}" class="btn light btn-success btn-sm">'],

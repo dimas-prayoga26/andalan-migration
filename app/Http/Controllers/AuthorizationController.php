@@ -572,6 +572,7 @@ class AuthorizationController extends Controller
             'view-authorization' => ['section' => 'Admin Management', 'label' => 'Employee Data'],
             'view-employee-database' => ['section' => 'Admin Management', 'label' => 'Employee Database'],
             'view-talent-acquisition' => ['section' => 'Admin Management', 'label' => 'Talent Acquisition'],
+            'view-cms' => ['section' => 'CMS', 'label' => 'CMS'],
             'view-settings' => ['section' => 'Setting', 'label' => 'Setting'],
             'view-payroll' => ['section' => 'Finance Management', 'label' => 'Payroll'],
             'view-employee-services' => ['section' => 'Finance Management', 'label' => 'Employee Services'],

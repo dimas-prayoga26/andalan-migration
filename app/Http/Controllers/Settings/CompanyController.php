@@ -77,9 +77,10 @@ class CompanyController extends Controller
         $isUsedByProject = $company->projects()->exists();
         $isUsedByMailAccount = $company->mailAccessAccounts()->exists();
         $isUsedByJobVacancy = $company->jobVacancies()->exists();
+        $isUsedBySocialMedia = $company->socialMediaAccounts()->exists();
 
-        if ($isUsedByUser || $isUsedByDeployment || $isUsedByProject || $isUsedByMailAccount || $isUsedByJobVacancy) {
-            return $this->tableActionResponse($request, back(), 'Company is still used by employee, project, email, or job vacancy data.', false);
+        if ($isUsedByUser || $isUsedByDeployment || $isUsedByProject || $isUsedByMailAccount || $isUsedByJobVacancy || $isUsedBySocialMedia) {
+            return $this->tableActionResponse($request, back(), 'Company is still used by employee, project, email, job vacancy, or social media data.', false);
         }
 
         $company->delete();

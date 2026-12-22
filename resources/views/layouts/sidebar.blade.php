@@ -19,6 +19,7 @@
 						$isAuthorizationMenu = request()->routeIs('authorization*') || request()->is('authorization*');
 						$isApplicantMenu = request()->routeIs('applicant*') || request()->is('applicant*');
 						$isAdministrationFinanceMenu = request()->routeIs('administration-finance*') || request()->is('administration-finance*');
+						$isCmsMenu = request()->routeIs('cms*') || request()->is('cms*');
 						$isSettingsMenu = request()->routeIs('settings*') || request()->is('settings*');
 						$canViewSidebarMenu = $canViewSidebarMenu ?? static fn (string $permissionName): bool => true;
 						$canViewDashboardMenu = $canViewSidebarMenu('view-dashboard');
@@ -33,6 +34,7 @@
 						$canViewDirectorAttendanceMenu = $canViewSidebarMenu('view-director-attendance');
 						$canViewAuthorizationMenu = $canViewSidebarMenu('view-authorization');
 						$canViewTalentAcquisitionMenu = $canViewSidebarMenu('view-talent-acquisition');
+						$canViewCmsMenu = $canViewSidebarMenu('view-cms');
 						$canViewSettingsMenu = $canViewSidebarMenu('view-settings');
 						$canViewBusinessEmailMenu = $canViewSidebarMenu('view-business-email');
 						$canViewAdministrationFinanceEmailMenu = $canViewSidebarMenu('view-administration-finance-email');
@@ -245,6 +247,22 @@
 						</ul>
 					</li>
 					@endif
+					@endif
+					@if ($canViewCmsMenu)
+					<div class="copyright mt-1">
+						<p class="mb-1"><strong>CMS</strong> </p>
+					</div>
+					<li class="{{ $isCmsMenu ? 'mm-active' : '' }}">
+						<a class="has-arrow {{ $isCmsMenu ? 'active' : '' }}" href="javascript:void(0);" aria-expanded="{{ $isCmsMenu ? 'true' : 'false' }}">
+							<i class="fa-solid fa-layer-group"></i>
+							<span class="nav-text" data-i18n="CMS">CMS</span>
+						</a>
+						<ul aria-expanded="{{ $isCmsMenu ? 'true' : 'false' }}" class="{{ $isCmsMenu ? 'mm-show' : '' }}">
+							<li>
+								<a class="{{ request()->routeIs('cms.social-media*') ? 'active' : '' }}" href="{{ route('cms.social-media-hub.index') }}">Social Media</a>
+							</li>
+						</ul>
+					</li>
 					@endif
 					@if ($canViewSettingsMenu)
 					<div class="copyright mt-1">

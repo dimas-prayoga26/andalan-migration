@@ -18,6 +18,7 @@ class ActionMenuTest extends TestCase
         'applicant_data/job_vancancies.blade.php' => 'actionMenu([',
         'employee_data/index.blade.php' => 'actionMenu([',
         'employee_data/authorization.blade.php' => 'actionMenu([',
+        'cms/social-media/index.blade.php' => 'return actionMenu(items);',
         'settings/index.blade.php' => 'actionMenu([',
         'settings/companies/index.blade.php' => 'actionMenu([',
         'settings/office-locations/index.blade.php' => 'actionMenu([',

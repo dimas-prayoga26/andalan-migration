@@ -74,6 +74,14 @@ class SocialMediaAccount extends Model
         return $this->belongsTo(Company::class, 'company_id', 'id');
     }
 
+    /**
+     * The connected Meta channel. Accounts linked through Postiz have none.
+     */
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(SocialMediaChannel::class, 'postiz_integration_id', 'id');
+    }
+
     public function isLinkedToPostiz(): bool
     {
         return is_string($this->postiz_integration_id) && $this->postiz_integration_id !== '';

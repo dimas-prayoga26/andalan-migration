@@ -28,6 +28,40 @@
             line-height: 1.1;
             color: #000;
         }
+        [data-theme-version="dark"] .analytics-metric {
+            border-color: #383838;
+            background: transparent;
+        }
+
+        [data-theme-version="dark"] .analytics-metric-value {
+            color: #fff;
+        }
+
+        .social-account-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 24px;
+            margin: 12px 0 0;
+        }
+
+        .social-account-stats dt {
+            color: #6c757d;
+            font-size: 12px;
+            font-weight: 400;
+        }
+
+        .social-account-stats dd {
+            margin: 0;
+            color: #000;
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        [data-theme-version="dark"] .social-account-stats dd {
+            color: #fff;
+        }
+
     </style>
 @endsection
 
@@ -51,6 +85,7 @@
                         &middot; {{ '@'.$account->username }}
                     @endif
                 </p>
+                @include('cms.social-media-hub.partials.account-stats')
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
@@ -88,4 +123,10 @@
         @endif
     </div>
 </div>
+
+@includeWhen($hasCharts, 'cms.social-media-hub.partials.analytics-charts')
+@endsection
+
+@section('script')
+    @stack('scripts')
 @endsection

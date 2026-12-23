@@ -7,6 +7,7 @@ use Database\Factories\SocialMediaChannelFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * A Facebook Page or Instagram account connected through Meta. Its access token is stored encrypted and never leaves the server.
@@ -59,6 +60,11 @@ class SocialMediaChannel extends Model
     public function posts(): HasMany
     {
         return $this->hasMany(SocialMediaPost::class, 'channel_id', 'id');
+    }
+
+    public function latestStat(): HasOne
+    {
+        return $this->hasOne(SocialMediaChannelStat::class, 'channel_id', 'id')->ofMany('recorded_on', 'max');
     }
 
     public function isInstagram(): bool

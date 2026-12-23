@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Cms\SocialMediaConnectionRequest;
 use App\Models\Company;
 use App\Models\SocialMediaAccount;
+use App\Services\Meta\MetaAccountCharts;
+use App\Services\Meta\MetaGateway;
 use App\Services\Postiz\PostizClient;
 use App\Services\SocialMedia\SocialMediaException;
 use App\Services\SocialMedia\SocialMediaGateway;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -74,7 +77,7 @@ class SocialMediaHubController extends Controller
                 ->with('error', 'This account is not linked to a '.$this->gateway->name().' channel yet.');
         }
 
-        $days = in_array($request->integer('days'), self::ANALYTICS_PERIODS, true) ? $request->integer('days') : 30;
+        $days = $this->selectedDays($request);
         $metrics = [];
         $postizError = null;
 
@@ -86,14 +89,33 @@ class SocialMediaHubController extends Controller
 
         return view('cms.social-media-hub.analytics', [
             'pageTitle' => 'Social Media Analytics',
-            'account' => $socialMediaAccount->load('company:id,name'),
+            'account' => $socialMediaAccount->load(['company:id,name', 'channel.latestStat']),
             'platformOptions' => SocialMediaAccount::platformOptions(),
             'days' => $days,
             'periods' => self::ANALYTICS_PERIODS,
             'metrics' => $metrics,
             'serviceName' => $this->gateway->name(),
             'postizError' => $postizError,
+            'hasCharts' => $this->gateway instanceof MetaGateway && $socialMediaAccount->channel !== null,
         ]);
+    }
+
+    /**
+     * Chart data of one connected account, loaded by the analytics page after the page itself.
+     */
+    public function charts(Request $request, SocialMediaAccount $socialMediaAccount, MetaAccountCharts $charts): JsonResponse
+    {
+        abort_unless($this->gateway instanceof MetaGateway && $socialMediaAccount->channel !== null, 404);
+
+        return response()->json($charts->for($socialMediaAccount->channel, $this->selectedDays($request)));
+    }
+
+    /**
+     * The requested analytics period, or 30 days when none or an unknown one is given.
+     */
+    private function selectedDays(Request $request): int
+    {
+        return in_array($request->integer('days'), self::ANALYTICS_PERIODS, true) ? $request->integer('days') : 30;
     }
 
     /**
@@ -195,7 +217,7 @@ class SocialMediaHubController extends Controller
         ];
 
         return SocialMediaAccount::query()
-            ->with('company:id,name')
+            ->with(['company:id,name', 'channel.latestStat'])
             ->when($companyId, fn ($query) => $query->where('company_id', $companyId))
             ->when($platform, fn ($query) => $query->where('platform', $platform))
             ->get()

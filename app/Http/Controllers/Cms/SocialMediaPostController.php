@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Cms\SocialMediaPostRequest;
 use App\Http\Requests\Cms\SocialMediaPostUpdateRequest;
 use App\Models\SocialMediaAccount;
+use App\Models\SocialMediaPost;
 use App\Services\Claude\ClaudeAssistant;
 use App\Services\Meta\MetaGateway;
+use App\Services\Meta\MetaPostHistory;
 use App\Services\Postiz\PostizClient;
 use App\Services\Postiz\PostizPostPayload;
 use App\Services\SocialMedia\SocialMediaException;
@@ -52,7 +54,7 @@ class SocialMediaPostController extends Controller
 
     public function __construct(private readonly SocialMediaGateway $gateway) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, MetaPostHistory $history): View
     {
         $month = $this->selectedMonth($request);
         $stateOptions = PostizClient::stateOptions();
@@ -61,6 +63,7 @@ class SocialMediaPostController extends Controller
         $selectedAccount = $linkedAccounts->firstWhere('id', $request->string('account')->toString());
         $postizError = null;
         $posts = collect();
+        $historyErrors = [];
 
         if ($this->gateway->isConfigured()) {
             try {
@@ -68,6 +71,12 @@ class SocialMediaPostController extends Controller
             } catch (SocialMediaException $exception) {
                 $postizError = $exception->getMessage();
             }
+        }
+
+        if ($this->gateway instanceof MetaGateway && $this->gateway->isConfigured() && $month->isPast()) {
+            $historyAccounts = $selectedAccount instanceof SocialMediaAccount ? $linkedAccounts->only([$selectedAccount->id]) : $linkedAccounts;
+            [$platformPosts, $historyErrors] = $this->platformPosts($history, $historyAccounts->load('channel'), $month);
+            $posts = $posts->concat($platformPosts)->sortByDesc(fn (array $post): int => $post['publishedAt']?->getTimestamp() ?? 0)->values();
         }
 
         if ($selectedAccount instanceof SocialMediaAccount) {
@@ -83,6 +92,7 @@ class SocialMediaPostController extends Controller
             'canEditPosts' => $this->gateway instanceof MetaGateway,
             'postizConfigured' => $this->gateway->isConfigured(),
             'postizError' => $postizError,
+            'historyErrors' => $historyErrors,
             'month' => $month,
             'stateOptions' => $stateOptions,
             'selectedState' => $selectedState,
@@ -92,6 +102,7 @@ class SocialMediaPostController extends Controller
             'totalPosts' => $posts->count(),
             'posts' => $selectedState === null ? $posts : $posts->where('state', $selectedState)->values(),
             'platformOptions' => SocialMediaAccount::platformOptions(),
+            'metricIcons' => self::HEADLINE_METRICS,
         ]);
     }
 
@@ -266,7 +277,7 @@ class SocialMediaPostController extends Controller
      *
      * @param  list<array{id: string, content: string, publishDate: ?string, state: string, releaseUrl: ?string, error: ?string, integration: array{id: ?string, name: ?string, identifier: ?string, picture: ?string}}>  $posts
      * @param  EloquentCollection<int, SocialMediaAccount>  $linkedAccounts
-     * @return Collection<int, array{id: string, channelId: ?string, channelName: string, channelIdentifier: ?string, account: ?SocialMediaAccount, publishedAt: ?CarbonImmutable, content: string, excerpt: string, state: string, releaseUrl: ?string, error: ?string}>
+     * @return Collection<int, array{id: string, channelId: ?string, channelName: string, channelIdentifier: ?string, account: ?SocialMediaAccount, publishedAt: ?CarbonImmutable, content: string, excerpt: string, state: string, releaseUrl: ?string, error: ?string, platformFigures: ?array<string, int>}>
      */
     private function postRows(array $posts, EloquentCollection $linkedAccounts): Collection
     {
@@ -285,9 +296,65 @@ class SocialMediaPostController extends Controller
                 'state' => $post['state'],
                 'releaseUrl' => $post['releaseUrl'],
                 'error' => $post['error'],
+                'platformFigures' => null,
             ])
             ->sortByDesc(fn (array $post): int => $post['publishedAt']?->getTimestamp() ?? 0)
             ->values();
+    }
+
+    /**
+     * Posts of the month that were made on Facebook or Instagram itself, without those the CMS already lists.
+     *
+     * @param  EloquentCollection<int, SocialMediaAccount>  $accounts
+     * @return array{Collection<int, array<string, mixed>>, list<string>}
+     */
+    private function platformPosts(MetaPostHistory $history, EloquentCollection $accounts, CarbonImmutable $month): array
+    {
+        $rows = collect();
+        $errors = [];
+
+        foreach ($accounts as $account) {
+            if ($account->channel === null) {
+                continue;
+            }
+
+            try {
+                $platformPosts = $history->between($account->channel, $month, $month->endOfMonth());
+            } catch (SocialMediaException $exception) {
+                $errors[] = "Older posts of {$account->account_name} could not be loaded. {$exception->getMessage()}";
+
+                continue;
+            }
+
+            $knownPosts = SocialMediaPost::query()
+                ->where('channel_id', $account->channel->id)
+                ->whereIn('platform_post_id', collect($platformPosts)->pluck('ids')->flatten())
+                ->pluck('platform_post_id')
+                ->all();
+
+            foreach ($platformPosts as $post) {
+                if (array_intersect($post['ids'], $knownPosts) !== []) {
+                    continue;
+                }
+
+                $rows->push([
+                    'id' => null,
+                    'channelId' => $account->channel->id,
+                    'channelName' => $account->channel->name,
+                    'channelIdentifier' => $account->channel->platform,
+                    'account' => $account,
+                    'publishedAt' => $this->localDate($post['publishedAt']),
+                    'content' => $post['content'],
+                    'excerpt' => $this->excerpt($post['content']),
+                    'state' => PostizClient::STATE_PUBLISHED,
+                    'releaseUrl' => $post['permalink'],
+                    'error' => null,
+                    'platformFigures' => array_filter(['Likes' => $post['likes'], 'Comments' => $post['comments']], is_int(...)),
+                ]);
+            }
+        }
+
+        return [$rows, $errors];
     }
 
     /**

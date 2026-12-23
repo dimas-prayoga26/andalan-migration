@@ -245,6 +245,7 @@ Route::middleware('auth')->group(function (): void {
         Route::get('social-media-hub/connections/meta/choose', [CmsSocialMediaMetaConnectionController::class, 'choose'])->name('social-media-hub.connections.meta.choose');
         Route::post('social-media-hub/connections/meta', [CmsSocialMediaMetaConnectionController::class, 'store'])->name('social-media-hub.connections.meta.store');
         Route::get('social-media-hub/{socialMediaAccount}/analytics', [CmsSocialMediaHubController::class, 'analytics'])->name('social-media-hub.analytics');
+        Route::get('social-media-hub/{socialMediaAccount}/charts', [CmsSocialMediaHubController::class, 'charts'])->name('social-media-hub.charts');
         Route::get('social-media-posts', [CmsSocialMediaPostController::class, 'index'])->name('social-media-posts.index');
         Route::get('social-media-posts/create', [CmsSocialMediaPostController::class, 'create'])->name('social-media-posts.create');
         Route::post('social-media-posts', [CmsSocialMediaPostController::class, 'store'])->name('social-media-posts.store');

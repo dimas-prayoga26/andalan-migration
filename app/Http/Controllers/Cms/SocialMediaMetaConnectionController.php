@@ -10,6 +10,7 @@ use App\Models\SocialMediaChannel;
 use App\Services\Meta\MetaAccountFinder;
 use App\Services\Meta\MetaException;
 use App\Services\Meta\MetaGraphClient;
+use App\Services\Meta\MetaStatsRecorder;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -226,6 +227,8 @@ class SocialMediaMetaConnectionController extends Controller
      */
     private function saveChannel(string $platform, array $found): SocialMediaChannel
     {
+        MetaStatsRecorder::requestRefresh();
+
         return SocialMediaChannel::query()->updateOrCreate(
             ['platform' => $platform, 'external_id' => $found['external_id']],
             [...collect($found)->except('external_id')->all(), 'needs_reconnect' => false],

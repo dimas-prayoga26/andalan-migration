@@ -8,6 +8,7 @@ use App\Models\SocialMediaPost;
 use App\Models\User;
 use App\Services\Meta\MetaMediaStore;
 use App\Services\Meta\MetaPostPublisher;
+use App\Services\Meta\MetaStatsRecorder;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -36,6 +38,7 @@ class CmsMetaPostingTest extends TestCase
         Http::preventStrayRequests();
         Storage::fake('local');
         Sleep::fake();
+        Cache::forever(MetaStatsRecorder::FRESH_KEY, true);
         config([
             'services.social_media.driver' => 'meta',
             'services.meta.app_id' => 'app-1',
@@ -404,6 +407,7 @@ class CmsMetaPostingTest extends TestCase
                 ['name' => 'likes', 'values' => [['value' => 7]]],
             ]]),
             self::GRAPH."/{$channel->external_id}/insights*" => Http::response(['data' => [['name' => 'views', 'total_value' => ['value' => 10]]]]),
+            self::GRAPH."/{$channel->external_id}/media*" => Http::response(['data' => []]),
         ]);
 
         $this->get(route('cms.social-media-posts.index'))->assertOk()

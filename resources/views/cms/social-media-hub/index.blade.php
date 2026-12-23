@@ -105,6 +105,40 @@
             font-size: 13px;
         }
 
+        [data-theme-version="dark"] .hub-account-card {
+            border-color: #383838;
+            background: transparent;
+        }
+
+        [data-theme-version="dark"] .hub-stat-value {
+            color: #fff;
+        }
+
+        .social-account-stats {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 24px;
+            margin: 12px 0 0;
+        }
+
+        .social-account-stats dt {
+            color: #6c757d;
+            font-size: 12px;
+            font-weight: 400;
+        }
+
+        .social-account-stats dd {
+            margin: 0;
+            color: #000;
+            font-size: 18px;
+            font-weight: 700;
+            line-height: 1.2;
+        }
+
+        [data-theme-version="dark"] .social-account-stats dd {
+            color: #fff;
+        }
+
         .hub-account-actions {
             display: flex;
             gap: 8px;
@@ -235,7 +269,7 @@
             <div class="hub-postiz-states">
                 <div class="hub-postiz-state">
                     <div class="hub-stat-value">{{ $postiz['totalPosts'] }}</div>
-                    <div class="text-muted fs-13">Posts this month</div>
+                    <div class="text-muted fs-13">Made in the CMS this month</div>
                 </div>
                 @foreach ($postStateOptions as $postState => $postStateOption)
                     <div class="hub-postiz-state">
@@ -368,6 +402,7 @@
                                     <span class="badge badge-sm light badge-light">Not connected</span>
                                 @endif
                             </div>
+                            @include('cms.social-media-hub.partials.account-stats')
                             <div class="hub-account-actions">
                                 @if ($account->url)
                                     <a href="{{ $account->url }}" class="btn btn-outline-primary btn-xs" target="_blank" rel="noopener noreferrer">

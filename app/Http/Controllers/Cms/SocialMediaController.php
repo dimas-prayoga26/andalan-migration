@@ -34,10 +34,12 @@ class SocialMediaController extends Controller
     {
         $query = SocialMediaAccount::query()
             ->select('social_media_accounts.*')
-            ->with('company:id,name');
+            ->with(['company:id,name', 'channel.latestStat']);
 
         return DataTables::eloquent($query)
             ->editColumn('username', fn (SocialMediaAccount $socialMediaAccount): string => $socialMediaAccount->username ?: '-')
+            ->addColumn('stats', fn (SocialMediaAccount $socialMediaAccount): ?array => $socialMediaAccount->channel?->latestStat?->only(['followers', 'following', 'posts']))
+            ->removeColumn('channel')
             ->toJson();
     }
 

@@ -229,6 +229,10 @@
                 return '<span class="badge badge-sm light ' + statusClass + '">' + statusLabel + '</span>';
             }
 
+            function statCell(row, name) {
+                return row.stats && row.stats[name] !== null ? Number(row.stats[name]).toLocaleString('en-US') : '-';
+            }
+
             function connectionBadge(postizIntegrationId) {
                 return postizIntegrationId
                     ? '<span class="badge badge-sm light badge-info"><i class="fa-solid fa-link me-1" aria-hidden="true"></i>Connected</span>'
@@ -292,6 +296,39 @@
                         orderable: false,
                         render: function (data) {
                             return profileLink(data);
+                        }
+                    },
+                    {
+                        title: 'Followers',
+                        data: null,
+                        name: 'stats_followers',
+                        orderable: false,
+                        searchable: false,
+                        className: 'text-end',
+                        render: function (data, type, row) {
+                            return statCell(row, 'followers');
+                        }
+                    },
+                    {
+                        title: 'Following',
+                        data: null,
+                        name: 'stats_following',
+                        orderable: false,
+                        searchable: false,
+                        className: 'text-end',
+                        render: function (data, type, row) {
+                            return statCell(row, 'following');
+                        }
+                    },
+                    {
+                        title: 'Posts',
+                        data: null,
+                        name: 'stats_posts',
+                        orderable: false,
+                        searchable: false,
+                        className: 'text-end',
+                        render: function (data, type, row) {
+                            return statCell(row, 'posts');
                         }
                     },
                     {

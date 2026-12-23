@@ -43,6 +43,14 @@
             line-height: 1.1;
         }
 
+        [data-theme-version="dark"] .posts-state-card {
+            background: transparent;
+        }
+
+        [data-theme-version="dark"] .posts-state-value {
+            color: #fff;
+        }
+
         .posts-content {
             min-width: 260px;
             max-width: 420px;
@@ -107,7 +115,7 @@
     <div class="card-header border-0 flex-wrap gap-3">
         <div>
             <h4 class="card-title mb-1">{{ $pageTitle }}</h4>
-            <p class="mb-0 text-muted fs-13">Posts published, scheduled or drafted through {{ $serviceName }}.</p>
+            <p class="mb-0 text-muted fs-13">{{ $canEditPosts ? 'Posts made in the CMS, and posts made directly on Facebook or Instagram.' : 'Posts published, scheduled or drafted through '.$serviceName.'.' }}</p>
         </div>
         @if ($postizConfigured)
             <a href="{{ route('cms.social-media-posts.create') }}" class="btn light btn-success btn-sm">
@@ -124,6 +132,9 @@
             @if ($postizError)
                 <div class="alert alert-danger">{{ $postizError }}</div>
             @endif
+            @foreach ($historyErrors as $historyError)
+                <div class="alert alert-warning">{{ $historyError }}</div>
+            @endforeach
             <form id="socialMediaPostFilters" method="GET" action="{{ route('cms.social-media-posts.index') }}" class="posts-filters">
                 <input type="month" name="month" class="form-control" value="{{ $month->format('Y-m') }}" aria-label="Month">
                 <select name="account" class="form-select" aria-label="Filter by account">
@@ -183,6 +194,7 @@
                         @forelse ($posts as $post)
                             @php
                                 $postAccount = $post['account'];
+                                $isPlatformPost = $post['platformFigures'] !== null;
                                 $postState = $stateOptions[$post['state']] ?? ['label' => $post['state'] !== '' ? $post['state'] : 'Unknown', 'badge' => 'badge-light'];
                             @endphp
                             <tr>
@@ -200,12 +212,25 @@
                                 <td class="posts-content">{{ $post['excerpt'] !== '' ? $post['excerpt'] : '-' }}</td>
                                 <td>
                                     <span class="badge badge-sm light {{ $postState['badge'] }}">{{ $postState['label'] }}</span>
+                                    @if ($isPlatformPost)
+                                        <div class="text-muted fs-12 mt-1">Made outside the CMS</div>
+                                    @endif
                                     @if ($post['error'])
                                         <div class="text-danger fs-12 mt-1 posts-content">{{ \Illuminate\Support\Str::limit($post['error'], 120) }}</div>
                                     @endif
                                 </td>
                                 <td>
-                                    @if ($post['state'] === \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
+                                    @if ($isPlatformPost)
+                                        <span class="d-inline-flex gap-3 px-2 fs-13">
+                                            @forelse ($post['platformFigures'] as $figureLabel => $figure)
+                                                <span class="posts-insight-figure" title="{{ $figureLabel }}">
+                                                    <i class="{{ $metricIcons[$figureLabel] }}" aria-hidden="true"></i><span class="visually-hidden">{{ $figureLabel }}: </span>{{ number_format($figure) }}
+                                                </span>
+                                            @empty
+                                                -
+                                            @endforelse
+                                        </span>
+                                    @elseif ($post['state'] === \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
                                         <button
                                             type="button"
                                             class="posts-insights fs-13"
@@ -229,7 +254,9 @@
                                 </td>
                                 <td class="text-end">
                                     @php($isPublished = $post['state'] === \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
-                                    @if (! $isPublished || $canEditPosts)
+                                    @if ($isPlatformPost)
+                                        -
+                                    @elseif (! $isPublished || $canEditPosts)
                                         @if (! $isPublished && $canEditPosts)
                                             <button
                                                 type="button"

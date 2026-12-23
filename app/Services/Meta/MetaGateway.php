@@ -71,6 +71,7 @@ class MetaGateway implements SocialMediaGateway
     public function __construct(
         private readonly MetaGraphClient $graph,
         private readonly MetaMediaStore $media,
+        private readonly MetaPostHistory $history,
     ) {}
 
     public function name(): string
@@ -224,6 +225,7 @@ class MetaGateway implements SocialMediaGateway
         if ($post->state === SocialMediaPost::STATE_PUBLISHED) {
             $this->deleteFromPlatform($post);
             $post->delete();
+            $this->history->refresh($post->channel);
 
             return;
         }

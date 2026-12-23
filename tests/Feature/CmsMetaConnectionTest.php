@@ -44,6 +44,7 @@ class CmsMetaConnectionTest extends TestCase
         $this->assertSame('app-1', $query['client_id']);
         $this->assertSame(route('cms.social-media-hub.connections.meta.callback'), $query['redirect_uri']);
         $this->assertStringContainsString('instagram_content_publish', $query['scope']);
+        $this->assertStringContainsString('instagram_manage_contents', $query['scope']);
         $this->assertStringNotContainsString('app-secret', (string) $location);
         Http::assertNothingSent();
     }

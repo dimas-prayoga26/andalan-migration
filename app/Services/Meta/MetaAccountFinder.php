@@ -16,7 +16,7 @@ class MetaAccountFinder
 
     private const PLATFORM_SCOPES = [
         SocialMediaAccount::PLATFORM_FACEBOOK => ['pages_manage_posts', 'read_insights'],
-        SocialMediaAccount::PLATFORM_INSTAGRAM => ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights'],
+        SocialMediaAccount::PLATFORM_INSTAGRAM => ['instagram_basic', 'instagram_content_publish', 'instagram_manage_insights', 'instagram_manage_contents'],
     ];
 
     public function __construct(private readonly MetaGraphClient $graph) {}

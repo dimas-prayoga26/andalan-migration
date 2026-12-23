@@ -292,7 +292,7 @@ class CmsMetaPostingTest extends TestCase
         ]);
     }
 
-    public function test_published_posts_and_posts_being_sent_cannot_be_changed_or_deleted(): void
+    public function test_published_posts_cannot_be_edited_and_posts_being_sent_cannot_be_changed_or_deleted(): void
     {
         $this->actingAsCmsUser();
         $published = SocialMediaPost::factory()->create(['state' => SocialMediaPost::STATE_PUBLISHED]);
@@ -300,10 +300,84 @@ class CmsMetaPostingTest extends TestCase
 
         foreach ([$published, $sending] as $post) {
             $this->patch(route('cms.social-media-posts.update', ['postId' => $post->id]), ['content' => 'Baru', 'type' => 'now'])->assertSessionHas('error');
-            $this->delete(route('cms.social-media-posts.destroy', ['postId' => $post->id]))->assertSessionHas('error');
         }
 
+        $this->delete(route('cms.social-media-posts.destroy', ['postId' => $sending->id]))->assertSessionHas('error');
         $this->assertDatabaseCount('social_media_posts', 2);
+        Http::assertNothingSent();
+    }
+
+    public function test_a_published_post_is_deleted_from_the_platform_and_the_cms(): void
+    {
+        $this->actingAsCmsUser();
+        Http::fake(['*' => Http::response(['success' => true])]);
+
+        foreach ([SocialMediaChannel::factory()->create(), SocialMediaChannel::factory()->instagram()->create()] as $channel) {
+            $post = $this->publishedPost($channel);
+
+            $this->get(route('cms.social-media-posts.index'))
+                ->assertSee('data-delete-url="'.e(route('cms.social-media-posts.destroy', ['postId' => $post->id, 'month' => '2026-12'])).'"', false)
+                ->assertSee('this cannot be undone');
+            $this->deletePost($post)->assertSessionHas('status', 'The post has been deleted.');
+            $this->assertModelMissing($post);
+        }
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
+            && $request->url() === self::GRAPH.'/live-post'
+            && $request->hasHeader('Authorization', 'Bearer '.$channel->access_token)
+            && $request['appsecret_proof'] === hash_hmac('sha256', $channel->access_token, 'app-secret'));
+    }
+
+    /**
+     * @return array<string, array{array<string, mixed>, int, string}>
+     */
+    public static function failedDeletions(): array
+    {
+        return [
+            'permission not given' => [['error' => ['code' => 10, 'message' => 'Requires permission']], 403, 'has not allowed the CMS to delete posts'],
+            'expired connection' => [['error' => ['code' => 190, 'message' => 'Expired']], 400, 'no longer valid'],
+            'unclear outcome' => [['error' => ['code' => 1, 'message' => 'Unknown']], 500, 'did not confirm whether this post was deleted'],
+            'refused' => [['success' => false], 200, 'did not delete this post'],
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $answer
+     */
+    #[DataProvider('failedDeletions')]
+    public function test_a_post_stays_in_the_cms_when_the_platform_did_not_delete_it(array $answer, int $status, string $expectedMessage): void
+    {
+        $this->actingAsCmsUser();
+        $post = $this->publishedPost(SocialMediaChannel::factory()->instagram()->create());
+        Http::fake(['*' => Http::response($answer, $status)]);
+
+        $this->deletePost($post);
+
+        $this->assertStringContainsString($expectedMessage, (string) session('error'));
+        $this->assertModelExists($post);
+        $this->assertSame(($answer['error']['code'] ?? null) === 190, $post->channel->refresh()->needs_reconnect);
+    }
+
+    public function test_a_post_already_deleted_on_the_platform_can_be_removed_but_a_hidden_one_cannot(): void
+    {
+        $this->actingAsCmsUser();
+        $channel = SocialMediaChannel::factory()->create();
+        $post = $this->publishedPost($channel);
+        $missing = ['error' => ['code' => 100, 'error_subcode' => 33, 'message' => 'Object does not exist']];
+        $isPostReadable = true;
+        Http::fake(function (Request $request) use ($channel, $missing, &$isPostReadable) {
+            $isReadable = $request->method() === 'GET' && ($isPostReadable || str_contains($request->url(), "/{$channel->external_id}?"));
+
+            return $isReadable ? Http::response(['id' => 'x']) : Http::response($missing, 400);
+        });
+
+        $this->deletePost($post)->assertSessionHas('error');
+        $this->assertModelExists($post);
+
+        $isPostReadable = false;
+        $this->deletePost($post)->assertSessionHas('status');
+        $this->assertModelMissing($post);
     }
 
     public function test_deleting_a_post_keeps_media_another_post_still_needs(): void
@@ -363,6 +437,20 @@ class CmsMetaPostingTest extends TestCase
         $this->assertStringNotContainsString('very-secret', (string) DB::table('social_media_channels')->value('access_token'));
         $this->assertSame('very-secret', $channel->refresh()->access_token);
         $this->assertArrayNotHasKey('access_token', $channel->toArray());
+    }
+
+    private function publishedPost(SocialMediaChannel $channel): SocialMediaPost
+    {
+        return SocialMediaPost::factory()->for($channel, 'channel')->create([
+            'state' => SocialMediaPost::STATE_PUBLISHED,
+            'platform_post_id' => 'live-post',
+            'publish_at' => now()->subHour(),
+        ]);
+    }
+
+    private function deletePost(SocialMediaPost $post): TestResponse
+    {
+        return $this->delete(route('cms.social-media-posts.destroy', ['postId' => $post->id]));
     }
 
     private function actingAsCmsUser(): void

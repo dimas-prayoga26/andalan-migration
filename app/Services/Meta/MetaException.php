@@ -23,15 +23,29 @@ class MetaException extends SocialMediaException
     private const INVALID_TOKEN_CODE = 190;
 
     /**
+     * Meta error codes for a permission that was not given during the sign-in.
+     */
+    private const PERMISSION_CODES = [10, 200];
+
+    /**
+     * Code and subcode for an object that does not exist, or that the token may not see.
+     */
+    private const MISSING_OBJECT_CODES = [100, 33];
+
+    /**
      * @param  bool  $isTemporary  The same request may succeed later
      * @param  bool  $isOutcomeUnknown  Meta may have carried out the request even though no clear answer came back
      * @param  bool  $isTokenInvalid  The channel has to be connected again
+     * @param  bool  $isPermissionMissing  The sign-in did not include the permission this request needs
+     * @param  bool  $isObjectMissing  The object does not exist or the token may not see it
      */
     public function __construct(
         string $message,
         public readonly bool $isTemporary = false,
         public readonly bool $isOutcomeUnknown = false,
         public readonly bool $isTokenInvalid = false,
+        public readonly bool $isPermissionMissing = false,
+        public readonly bool $isObjectMissing = false,
     ) {
         parent::__construct($message);
     }
@@ -69,6 +83,8 @@ class MetaException extends SocialMediaException
             "Meta returned an error (HTTP {$status}).".($reason === null ? '' : ' '.Str::limit(trim($reason), 300)),
             isTemporary: $status >= 500 || ($error['is_transient'] ?? false) === true || in_array($code, self::TEMPORARY_CODES, true),
             isOutcomeUnknown: $status >= 500 || in_array($code, self::UNKNOWN_CODES, true),
+            isPermissionMissing: in_array($code, self::PERMISSION_CODES, true),
+            isObjectMissing: [$code, (int) ($error['error_subcode'] ?? 0)] === self::MISSING_OBJECT_CODES,
         );
     }
 }

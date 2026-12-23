@@ -210,11 +210,21 @@ class MetaGateway implements SocialMediaGateway
         }
     }
 
+    /**
+     * Delete a post here and, when it is already public, on Facebook or Instagram first.
+     */
     public function deletePost(string $postId): void
     {
-        $post = SocialMediaPost::query()->find($postId);
+        $post = SocialMediaPost::query()->with('channel')->find($postId);
 
         if ($post === null) {
+            return;
+        }
+
+        if ($post->state === SocialMediaPost::STATE_PUBLISHED) {
+            $this->deleteFromPlatform($post);
+            $post->delete();
+
             return;
         }
 
@@ -249,6 +259,62 @@ class MetaGateway implements SocialMediaGateway
             self::INSIGHT_CACHE_SECONDS,
             fn (): array => $post->channel->isInstagram() ? $this->instagramPostMetrics($post) : $this->facebookPostMetrics($post),
         );
+    }
+
+    private function deleteFromPlatform(SocialMediaPost $post): void
+    {
+        $platform = $post->channel->isInstagram() ? 'Instagram' : 'Facebook';
+
+        if ($post->platform_post_id === null) {
+            throw new MetaException("The CMS does not know the ID of this post. Delete it on {$platform} itself.");
+        }
+
+        try {
+            $response = $this->graph->delete($post->platform_post_id, $post->channel->access_token);
+        } catch (MetaException $exception) {
+            if ($exception->isObjectMissing && $this->isGoneFromPlatform($post)) {
+                return;
+            }
+
+            if ($exception->isTokenInvalid) {
+                $post->channel->update(['needs_reconnect' => true]);
+            }
+
+            if ($exception->isPermissionMissing) {
+                throw new MetaException("{$post->channel->name} has not allowed the CMS to delete posts. In Accounts, click Disconnect and then Connect to Meta, and allow every permission. {$exception->getMessage()}");
+            }
+
+            throw $exception->isOutcomeUnknown
+                ? new MetaException("Meta did not confirm whether this post was deleted from {$platform}. Click Delete again to check.")
+                : $exception;
+        }
+
+        if (($response['success'] ?? null) !== true) {
+            throw new MetaException("Meta did not delete this post from {$platform}.");
+        }
+    }
+
+    /**
+     * Meta gives the same answer for a deleted post and for one the token may not see. The post counts as gone
+     * only when it cannot be read either while the account itself still can.
+     */
+    private function isGoneFromPlatform(SocialMediaPost $post): bool
+    {
+        $token = $post->channel->access_token;
+
+        try {
+            $this->graph->get($post->channel->external_id, ['fields' => 'id'], $token);
+        } catch (MetaException) {
+            return false;
+        }
+
+        try {
+            $this->graph->get((string) $post->platform_post_id, ['fields' => 'id'], $token);
+        } catch (MetaException $exception) {
+            return $exception->isObjectMissing;
+        }
+
+        return false;
     }
 
     private static function notChangeable(): MetaException

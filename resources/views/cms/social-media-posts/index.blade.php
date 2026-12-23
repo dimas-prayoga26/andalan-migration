@@ -228,8 +228,9 @@
                                     @endif
                                 </td>
                                 <td class="text-end">
-                                    @if ($post['state'] !== \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
-                                        @if ($canEditPosts)
+                                    @php($isPublished = $post['state'] === \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
+                                    @if (! $isPublished || $canEditPosts)
+                                        @if (! $isPublished && $canEditPosts)
                                             <button
                                                 type="button"
                                                 class="btn btn-primary light btn-xs"
@@ -245,6 +246,11 @@
                                             type="button"
                                             class="btn btn-danger light btn-xs"
                                             data-delete-url="{{ route('cms.social-media-posts.destroy', ['postId' => $post['id'], 'month' => $month->format('Y-m')]) }}"
+                                            data-delete-message="{{ match (true) {
+                                                ! $canEditPosts => 'Delete this post from Postiz? Posts created together for other accounts are deleted too.',
+                                                $isPublished => 'Delete this post from '.($platformOptions[$post['channelIdentifier']]['label'] ?? 'the platform').' permanently? Its likes and comments are lost too, and this cannot be undone.',
+                                                default => 'Delete this post? It will not be published.',
+                                            } }}"
                                         >
                                             <i class="bi bi-trash me-1"></i>Delete
                                         </button>
@@ -309,7 +315,7 @@
                 button.addEventListener('click', function () {
                     Swal.fire({
                         title: 'Delete Post',
-                        text: @json($canEditPosts ? 'Delete this post? It will not be published.' : 'Delete this post from Postiz? Posts created together for other accounts are deleted too.'),
+                        text: button.getAttribute('data-delete-message'),
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: 'Delete',

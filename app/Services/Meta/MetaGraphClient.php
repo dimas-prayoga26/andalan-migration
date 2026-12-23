@@ -71,6 +71,14 @@ class MetaGraphClient
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    public function delete(string $path, string $token): array
+    {
+        return $this->send(fn (PendingRequest $request): Response => $request->asForm()->delete($this->url($path), $this->proof($token)), $token);
+    }
+
+    /**
      * Send a file from disk without loading it into memory.
      *
      * @param  array<string, string>  $data

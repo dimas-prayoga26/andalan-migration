@@ -229,7 +229,7 @@ class SocialMediaPostController extends Controller
             return $this->tableActionResponse($request, $redirect, $exception->getMessage(), false);
         }
 
-        return $this->tableActionResponse($request, $redirect, 'The post has been deleted from '.$this->gateway->name().'.');
+        return $this->tableActionResponse($request, $redirect, $this->gateway instanceof MetaGateway ? 'The post has been deleted.' : 'The post has been deleted from '.$this->gateway->name().'.');
     }
 
     /**

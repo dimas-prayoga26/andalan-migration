@@ -2,6 +2,7 @@
 
 namespace App\Services\Postiz;
 
+use App\Services\SocialMedia\SocialMediaGateway;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 /**
  * Client for the public API of the self-hosted Postiz instance: channels, posts, media uploads and analytics.
  */
-class PostizClient
+class PostizClient implements SocialMediaGateway
 {
     public const STATE_QUEUE = 'QUEUE';
 
@@ -42,6 +43,21 @@ class PostizClient
             self::STATE_ERROR => ['label' => 'Failed', 'badge' => 'badge-danger'],
             self::STATE_DRAFT => ['label' => 'Draft', 'badge' => 'badge-secondary'],
         ];
+    }
+
+    public function name(): string
+    {
+        return 'Postiz';
+    }
+
+    public function requiredSettings(): array
+    {
+        return ['POSTIZ_API_URL', 'POSTIZ_API_KEY'];
+    }
+
+    public function publish(string $type, CarbonInterface $publishAt, string $content, array $channels, array $media): void
+    {
+        $this->createPost(PostizPostPayload::make($type, $publishAt, $content, $channels, $media));
     }
 
     public function isConfigured(): bool

@@ -130,7 +130,7 @@
         <div class="card-header border-0">
             <div>
                 <h4 class="card-title mb-1">{{ $pageTitle }}</h4>
-                <p class="mb-0 text-muted fs-13">Write once and post to several accounts through Postiz.</p>
+                <p class="mb-0 text-muted fs-13">Write once and post to several accounts through {{ $serviceName }}.</p>
             </div>
         </div>
         <div class="card-body">
@@ -156,9 +156,9 @@
 
                     @if ($accountOptions->isEmpty())
                         <div class="alert alert-warning mb-0">
-                            No active account is linked to a Postiz channel yet. Open
+                            No active account is linked to a {{ $serviceName }} channel yet. Open
                             <a href="{{ route('cms.social-media.index') }}">Social Media</a>
-                            and choose a Postiz channel when updating an account.
+                            and {{ $serviceName === 'Postiz' ? 'choose a Postiz channel when updating an account' : 'choose Connect to Meta for an account' }}.
                         </div>
                     @else
                         <div class="row g-2">
@@ -185,9 +185,9 @@
                                             <span class="d-block text-muted fs-12 text-truncate">
                                                 {{ $account->company?->name }}
                                                 @if (! $channel)
-                                                    · Channel not found in Postiz
+                                                    · Channel not found in {{ $serviceName }}
                                                 @elseif ($channel['disabled'])
-                                                    · Channel disabled in Postiz
+                                                    · {{ $serviceName === 'Postiz' ? 'Channel disabled in Postiz' : 'Access expired: sign in to Meta again from the Hub' }}
                                                 @endif
                                             </span>
                                         </span>

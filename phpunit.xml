@@ -35,6 +35,9 @@
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <env name="POSTIZ_API_URL" value=""/>
         <env name="POSTIZ_API_KEY" value=""/>
+        <env name="SOCIAL_MEDIA_DRIVER" value="postiz"/>
+        <env name="META_APP_ID" value=""/>
+        <env name="META_APP_SECRET" value=""/>
         <env name="ANTHROPIC_API_KEY" value=""/>
     </php>
 </phpunit>

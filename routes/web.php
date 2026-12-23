@@ -13,6 +13,7 @@ use App\Http\Controllers\Cms\SocialMediaConnectionController as CmsSocialMediaCo
 use App\Http\Controllers\Cms\SocialMediaController as CmsSocialMediaController;
 use App\Http\Controllers\Cms\SocialMediaHubController as CmsSocialMediaHubController;
 use App\Http\Controllers\Cms\SocialMediaImageController as CmsSocialMediaImageController;
+use App\Http\Controllers\Cms\SocialMediaMetaConnectionController as CmsSocialMediaMetaConnectionController;
 use App\Http\Controllers\Cms\SocialMediaPostController as CmsSocialMediaPostController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DirectorAttendance\DirectorAttendanceController;
@@ -37,6 +38,7 @@ use App\Http\Controllers\Settings\CompanyController as SettingsCompanyController
 use App\Http\Controllers\Settings\DivisionController as SettingsDivisionController;
 use App\Http\Controllers\Settings\OfficeLocationController as SettingsOfficeLocationController;
 use App\Http\Controllers\Settings\PositionController as SettingsPositionController;
+use App\Http\Controllers\SocialMediaMediaController;
 use App\Http\Controllers\StaffAttendance\AttendanceBusinessTripCashAdvanceController;
 use App\Http\Controllers\StaffAttendance\AttendanceBusinessTripController;
 use App\Http\Controllers\StaffAttendance\AttendanceBusinessTripReimbursementController;
@@ -48,6 +50,12 @@ use App\Http\Controllers\TalentAcquisitionController;
 use App\Http\Controllers\UserActivityLogController;
 use App\Services\Employee\EmployeeDataWizardService;
 use Illuminate\Support\Facades\Route;
+
+// Media of social media posts, downloaded by Meta through a signed link
+Route::get('/social-media-media/{socialMediaPost}/{index}', [SocialMediaMediaController::class, 'show'])
+    ->whereNumber('index')
+    ->middleware('signed:relative')
+    ->name('social-media-media.show');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'create'])->name('login');
@@ -233,6 +241,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('social-media-hub', [CmsSocialMediaHubController::class, 'index'])->name('social-media-hub.index');
         Route::post('social-media-hub/connections', [CmsSocialMediaConnectionController::class, 'store'])->name('social-media-hub.connections.store');
         Route::get('social-media-hub/connections/callback', [CmsSocialMediaConnectionController::class, 'callback'])->name('social-media-hub.connections.callback');
+        Route::get('social-media-hub/connections/meta/callback', [CmsSocialMediaMetaConnectionController::class, 'callback'])->name('social-media-hub.connections.meta.callback');
+        Route::get('social-media-hub/connections/meta/choose', [CmsSocialMediaMetaConnectionController::class, 'choose'])->name('social-media-hub.connections.meta.choose');
+        Route::post('social-media-hub/connections/meta', [CmsSocialMediaMetaConnectionController::class, 'store'])->name('social-media-hub.connections.meta.store');
         Route::get('social-media-hub/{socialMediaAccount}/analytics', [CmsSocialMediaHubController::class, 'analytics'])->name('social-media-hub.analytics');
         Route::get('social-media-posts', [CmsSocialMediaPostController::class, 'index'])->name('social-media-posts.index');
         Route::get('social-media-posts/create', [CmsSocialMediaPostController::class, 'create'])->name('social-media-posts.create');
@@ -246,6 +257,9 @@ Route::middleware('auth')->group(function (): void {
         Route::get('social-media-posts/{postId}/insights', [CmsSocialMediaPostController::class, 'insights'])
             ->where('postId', '[A-Za-z0-9_-]+')
             ->name('social-media-posts.insights');
+        Route::patch('social-media-posts/{postId}', [CmsSocialMediaPostController::class, 'update'])
+            ->where('postId', '[A-Za-z0-9_-]+')
+            ->name('social-media-posts.update');
         Route::delete('social-media-posts/{postId}', [CmsSocialMediaPostController::class, 'destroy'])
             ->where('postId', '[A-Za-z0-9_-]+')
             ->name('social-media-posts.destroy');

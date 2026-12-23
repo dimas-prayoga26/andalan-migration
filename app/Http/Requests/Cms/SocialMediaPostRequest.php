@@ -59,7 +59,7 @@ class SocialMediaPostRequest extends FormRequest
     {
         return [
             'account_ids.required' => 'Choose at least one account.',
-            'account_ids.*.exists' => 'Only active accounts linked to a Postiz channel can be posted to.',
+            'account_ids.*.exists' => 'Only active accounts that are connected can be posted to.',
             'scheduled_at.required_if' => 'Choose when the post should be published.',
             'scheduled_at.after' => 'The schedule must be in the future.',
             'media.*.mimetypes' => 'Media must be a JPG, PNG, GIF or WEBP image, or an MP4 video.',

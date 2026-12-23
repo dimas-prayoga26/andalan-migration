@@ -7,7 +7,8 @@ use App\Http\Requests\Cms\SocialMediaConnectionRequest;
 use App\Models\Company;
 use App\Models\SocialMediaAccount;
 use App\Services\Postiz\PostizClient;
-use App\Services\Postiz\PostizException;
+use App\Services\SocialMedia\SocialMediaException;
+use App\Services\SocialMedia\SocialMediaGateway;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -23,7 +24,7 @@ class SocialMediaHubController extends Controller
      */
     public const ANALYTICS_PERIODS = [7, 30, 90];
 
-    public function __construct(private readonly PostizClient $postiz) {}
+    public function __construct(private readonly SocialMediaGateway $gateway) {}
 
     /**
      * One-page overview of every company's social media accounts, optionally narrowed to one company or platform.
@@ -54,6 +55,8 @@ class SocialMediaHubController extends Controller
             'usedPlatforms' => array_column($platformBreakdown, 'key'),
             'companyBreakdown' => $this->companyBreakdown($accounts),
             'postiz' => $this->postizOverview($accounts, $selectedCompanyId !== null || $selectedPlatform !== null),
+            'serviceName' => $this->gateway->name(),
+            'requiredSettings' => $this->gateway->requiredSettings(),
             'postStateOptions' => PostizClient::stateOptions(),
             'connectionCompanies' => Company::query()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'connectionPlatforms' => SocialMediaConnectionRequest::PLATFORMS,
@@ -68,7 +71,7 @@ class SocialMediaHubController extends Controller
         if (! $socialMediaAccount->isLinkedToPostiz()) {
             return redirect()
                 ->route('cms.social-media-hub.index')
-                ->with('error', 'This account is not linked to a Postiz channel yet.');
+                ->with('error', 'This account is not linked to a '.$this->gateway->name().' channel yet.');
         }
 
         $days = in_array($request->integer('days'), self::ANALYTICS_PERIODS, true) ? $request->integer('days') : 30;
@@ -76,8 +79,8 @@ class SocialMediaHubController extends Controller
         $postizError = null;
 
         try {
-            $metrics = $this->postiz->analytics((string) $socialMediaAccount->postiz_integration_id, $days);
-        } catch (PostizException $exception) {
+            $metrics = $this->gateway->analytics((string) $socialMediaAccount->postiz_integration_id, $days);
+        } catch (SocialMediaException $exception) {
             $postizError = $exception->getMessage();
         }
 
@@ -88,6 +91,7 @@ class SocialMediaHubController extends Controller
             'days' => $days,
             'periods' => self::ANALYTICS_PERIODS,
             'metrics' => $metrics,
+            'serviceName' => $this->gateway->name(),
             'postizError' => $postizError,
         ]);
     }
@@ -101,7 +105,7 @@ class SocialMediaHubController extends Controller
     private function postizOverview(Collection $accounts, bool $isFiltered): array
     {
         $overview = [
-            'configured' => $this->postiz->isConfigured(),
+            'configured' => $this->gateway->isConfigured(),
             'error' => null,
             'channelCount' => 0,
             'linkedCount' => $accounts->filter(fn (SocialMediaAccount $account): bool => $account->isLinkedToPostiz())->count(),
@@ -114,10 +118,10 @@ class SocialMediaHubController extends Controller
         }
 
         try {
-            $overview['channelCount'] = count($this->postiz->integrations());
+            $overview['channelCount'] = count($this->gateway->integrations());
             $month = CarbonImmutable::now()->startOfMonth();
-            $posts = collect($this->postiz->posts($month, $month->endOfMonth()));
-        } catch (PostizException $exception) {
+            $posts = collect($this->gateway->posts($month, $month->endOfMonth()));
+        } catch (SocialMediaException $exception) {
             $overview['error'] = $exception->getMessage();
 
             return $overview;

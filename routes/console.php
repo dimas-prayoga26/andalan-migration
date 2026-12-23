@@ -8,6 +8,11 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+Schedule::command('social-media:publish-due')
+    ->everyMinute()
+    ->when(fn (): bool => config('services.social_media.driver') === 'meta')
+    ->withoutOverlapping(30);
+
 Schedule::command('leave-balances:sync')
     ->monthlyOn(1, '00:10')
     ->timezone('Asia/Jakarta')

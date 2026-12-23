@@ -6,15 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Cms\SocialMediaConnectionRequest;
 use App\Models\Company;
 use App\Models\SocialMediaAccount;
+use App\Services\Meta\MetaGateway;
 use App\Services\Postiz\PostizClient;
 use App\Services\Postiz\PostizException;
+use App\Services\SocialMedia\SocialMediaGateway;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Adds social media accounts by signing in to Meta. Postiz runs the sign-in and keeps the access, so the account can be posted to right away.
+ * Adds social media accounts by signing in to Meta. Without the "meta" driver Postiz runs the sign-in and keeps the access, so the account can be posted to right away.
  */
 class SocialMediaConnectionController extends Controller
 {
@@ -28,7 +30,10 @@ class SocialMediaConnectionController extends Controller
      */
     private const LIFETIME_SECONDS = 3600;
 
-    public function __construct(private readonly PostizClient $postiz) {}
+    public function __construct(
+        private readonly SocialMediaGateway $gateway,
+        private readonly PostizClient $postiz,
+    ) {}
 
     /**
      * Connect a new account: send the browser to Meta through a Postiz link that brings it back to the callback.
@@ -105,10 +110,14 @@ class SocialMediaConnectionController extends Controller
     }
 
     /**
-     * Remember what is being connected, then send the browser to Meta through a Postiz link.
+     * Remember what is being connected, then send the browser to Meta, directly or through a Postiz link.
      */
     private function startConnection(Request $request, string $companyId, string $platform, ?string $accountId = null): RedirectResponse
     {
+        if ($this->gateway instanceof MetaGateway) {
+            return app(SocialMediaMetaConnectionController::class)->start($request, $companyId, $platform, $accountId);
+        }
+
         try {
             $existingChannelIds = array_column($this->postiz->integrations(), 'id');
             $link = $this->postiz->connectLink(

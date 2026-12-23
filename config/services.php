@@ -56,6 +56,25 @@ return [
     ],
 
     /*
+    | How the CMS posts to social media: "meta" sends posts straight to Facebook and Instagram, "postiz" goes through a Postiz server.
+    */
+    'social_media' => [
+        'driver' => env('SOCIAL_MEDIA_DRIVER', 'postiz'),
+    ],
+
+    /*
+    | Meta app used by the "meta" driver. Instagram downloads images and videos from the media URL, so that must be the public
+    | https address of this application.
+    */
+    'meta' => [
+        'app_id' => env('META_APP_ID'),
+        'app_secret' => env('META_APP_SECRET'),
+        'graph_version' => env('META_GRAPH_VERSION', 'v27.0'),
+        'media_url' => env('META_MEDIA_URL', env('APP_URL')),
+        'timeout' => (int) env('META_TIMEOUT', 30),
+    ],
+
+    /*
     | Claude API used to write captions and design images in the CMS. The key comes from the Claude Console, not from a claude.ai plan,
     | and the timeout is in seconds. Without a key, AI is turned off.
     */

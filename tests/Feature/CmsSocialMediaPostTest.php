@@ -362,8 +362,8 @@ class CmsSocialMediaPostTest extends TestCase
 
         $this->post(route('cms.social-media-posts.store'), $this->postPayload([$unlinked->id, $inactive->id]))
             ->assertSessionHasErrors([
-                'account_ids.0' => 'Only active accounts linked to a Postiz channel can be posted to.',
-                'account_ids.1' => 'Only active accounts linked to a Postiz channel can be posted to.',
+                'account_ids.0' => 'Only active accounts that are connected can be posted to.',
+                'account_ids.1' => 'Only active accounts that are connected can be posted to.',
             ]);
 
         $this->post(route('cms.social-media-posts.store'), $this->postPayload([]))

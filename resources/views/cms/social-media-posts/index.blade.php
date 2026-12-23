@@ -107,7 +107,7 @@
     <div class="card-header border-0 flex-wrap gap-3">
         <div>
             <h4 class="card-title mb-1">{{ $pageTitle }}</h4>
-            <p class="mb-0 text-muted fs-13">Posts published, scheduled or drafted through Postiz.</p>
+            <p class="mb-0 text-muted fs-13">Posts published, scheduled or drafted through {{ $serviceName }}.</p>
         </div>
         @if ($postizConfigured)
             <a href="{{ route('cms.social-media-posts.create') }}" class="btn light btn-success btn-sm">
@@ -118,7 +118,7 @@
     <div class="card-body pt-0">
         @if (! $postizConfigured)
             <div class="alert alert-info mb-0">
-                Postiz is not configured yet. Fill in <code>POSTIZ_API_URL</code> and <code>POSTIZ_API_KEY</code> in the <code>.env</code> file to post from the CMS.
+                {{ $serviceName }} is not configured yet. Fill in <code>{{ $requiredSettings[0] }}</code> and <code>{{ $requiredSettings[1] }}</code> in the <code>.env</code> file to post from the CMS.
             </div>
         @else
             @if ($postizError)
@@ -229,6 +229,18 @@
                                 </td>
                                 <td class="text-end">
                                     @if ($post['state'] !== \App\Services\Postiz\PostizClient::STATE_PUBLISHED)
+                                        @if ($canEditPosts)
+                                            <button
+                                                type="button"
+                                                class="btn btn-primary light btn-xs"
+                                                data-edit-url="{{ route('cms.social-media-posts.update', ['postId' => $post['id']]) }}"
+                                                data-edit-content="{{ $post['content'] }}"
+                                                data-edit-date="{{ $post['publishedAt']?->format('Y-m-d\TH:i') }}"
+                                                data-edit-title="{{ $postAccount?->account_name ?? $post['channelName'] }}"
+                                            >
+                                                <i class="bi bi-pencil-square me-1"></i>Edit
+                                            </button>
+                                        @endif
                                         <button
                                             type="button"
                                             class="btn btn-danger light btn-xs"
@@ -262,11 +274,13 @@
                 </div>
                 <div class="modal-body">
                     <div class="row g-2" id="postInsightsMetrics"></div>
-                    <p class="text-muted fs-12 mb-0 mt-3">Totals since the post was published. Postiz refreshes them at most once an hour, and the platform itself can lag behind.</p>
+                    <p class="text-muted fs-12 mb-0 mt-3">Totals since the post was published. {{ $serviceName === 'Postiz' ? 'Postiz refreshes them' : 'They are refreshed' }} at most once an hour, and the platform itself can lag behind.</p>
                 </div>
             </div>
         </div>
     </div>
+
+    @includeWhen($canEditPosts, 'cms.social-media-posts.partials.edit-modal')
 
     <form id="deleteSocialMediaPostForm" method="POST" class="d-none">
         @csrf
@@ -295,7 +309,7 @@
                 button.addEventListener('click', function () {
                     Swal.fire({
                         title: 'Delete Post',
-                        text: 'Delete this post from Postiz? Posts created together for other accounts are deleted too.',
+                        text: @json($canEditPosts ? 'Delete this post? It will not be published.' : 'Delete this post from Postiz? Posts created together for other accounts are deleted too.'),
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonText: 'Delete',

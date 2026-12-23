@@ -170,7 +170,7 @@
                     ? 'Delete ' + platformLabel(account.platform) + ' account <strong>' + account.account_name + '</strong>?'
                     : 'Delete this social media account?')
                     + (isLinkedToPostiz
-                        ? '<p class="text-muted fs-13 mt-3 mb-0">It will also be disconnected from Postiz: its scheduled posts will not be published and its post history leaves the Posts tab. '
+                        ? '<p class="text-muted fs-13 mt-3 mb-0">It will also be disconnected from {{ $serviceName }}: its scheduled posts will not be published and its post history leaves the Posts tab. '
                             + 'Posts already on ' + platformLabel(account.platform) + ' stay there. To keep the account for later, use Disconnect instead.</p>'
                         : ''),
                 icon: 'warning',

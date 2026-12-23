@@ -7,8 +7,8 @@ use App\Http\Requests\Cms\SocialMediaAccountRequest;
 use App\Http\Requests\Cms\SocialMediaConnectionRequest;
 use App\Models\Company;
 use App\Models\SocialMediaAccount;
-use App\Services\Postiz\PostizClient;
-use App\Services\Postiz\PostizException;
+use App\Services\SocialMedia\SocialMediaException;
+use App\Services\SocialMedia\SocialMediaGateway;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -18,13 +18,14 @@ use Yajra\DataTables\Facades\DataTables;
 
 class SocialMediaController extends Controller
 {
-    public function __construct(private readonly PostizClient $postiz) {}
+    public function __construct(private readonly SocialMediaGateway $gateway) {}
 
     public function index(): View
     {
         return view('cms.social-media.index', [
             'pageTitle' => 'Social Media',
             'platformOptions' => SocialMediaAccount::platformOptions(),
+            'serviceName' => $this->gateway->name(),
             'metaPlatforms' => array_keys(SocialMediaConnectionRequest::PLATFORMS),
         ]);
     }
@@ -94,15 +95,15 @@ class SocialMediaController extends Controller
         if ($isLinkedToPostiz) {
             try {
                 $this->disconnectPostizChannel((string) $socialMediaAccount->postiz_integration_id);
-            } catch (PostizException $exception) {
-                return $this->tableActionResponse($request, $redirect, 'The account was not deleted because it could not be disconnected from Postiz. '.$exception->getMessage(), false);
+            } catch (SocialMediaException $exception) {
+                return $this->tableActionResponse($request, $redirect, 'The account was not deleted because it could not be disconnected from '.$this->gateway->name().'. '.$exception->getMessage(), false);
             }
         }
 
         $socialMediaAccount->delete();
 
         return $this->tableActionResponse($request, $redirect, $isLinkedToPostiz
-            ? 'Social media account has been deleted and disconnected from Postiz.'
+            ? 'Social media account has been deleted and disconnected from '.$this->gateway->name().'.'
             : 'Social media account has been deleted.');
     }
 
@@ -119,8 +120,8 @@ class SocialMediaController extends Controller
 
         try {
             $this->disconnectPostizChannel((string) $socialMediaAccount->postiz_integration_id);
-        } catch (PostizException $exception) {
-            return $this->tableActionResponse($request, $redirect, 'The account could not be disconnected from Postiz. '.$exception->getMessage(), false);
+        } catch (SocialMediaException $exception) {
+            return $this->tableActionResponse($request, $redirect, 'The account could not be disconnected from '.$this->gateway->name().'. '.$exception->getMessage(), false);
         }
 
         $socialMediaAccount->update(['postiz_integration_id' => null]);
@@ -137,26 +138,28 @@ class SocialMediaController extends Controller
      */
     private function disconnectPostizChannel(string $integrationId): void
     {
-        if (in_array($integrationId, array_column($this->postiz->integrations(), 'id'), true)) {
-            $this->postiz->deleteIntegration($integrationId);
+        if (in_array($integrationId, array_column($this->gateway->integrations(), 'id'), true)) {
+            $this->gateway->deleteIntegration($integrationId);
         }
     }
 
     /**
      * Postiz channels for the link select, or why they could not be loaded. Without channels the form leaves the link unchanged.
      *
-     * @return array{postizConfigured: bool, postizChannels: list<array{id: string, name: string, identifier: string, picture: ?string, profile: ?string, disabled: bool}>, postizError: ?string}
+     * @return array{serviceName: string, postizConfigured: bool, postizChannels: list<array{id: string, name: string, identifier: string, picture: ?string, profile: ?string, disabled: bool}>, postizError: ?string}
      */
     private function postizChannelOptions(): array
     {
-        if (! $this->postiz->isConfigured()) {
-            return ['postizConfigured' => false, 'postizChannels' => [], 'postizError' => null];
+        $serviceName = $this->gateway->name();
+
+        if (! $this->gateway->isConfigured()) {
+            return ['serviceName' => $serviceName, 'postizConfigured' => false, 'postizChannels' => [], 'postizError' => null];
         }
 
         try {
-            return ['postizConfigured' => true, 'postizChannels' => $this->postiz->integrations(), 'postizError' => null];
-        } catch (PostizException $exception) {
-            return ['postizConfigured' => true, 'postizChannels' => [], 'postizError' => $exception->getMessage()];
+            return ['serviceName' => $serviceName, 'postizConfigured' => true, 'postizChannels' => $this->gateway->integrations(), 'postizError' => null];
+        } catch (SocialMediaException $exception) {
+            return ['serviceName' => $serviceName, 'postizConfigured' => true, 'postizChannels' => [], 'postizError' => $exception->getMessage()];
         }
     }
 

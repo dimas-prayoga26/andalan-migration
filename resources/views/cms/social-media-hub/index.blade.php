@@ -206,15 +206,15 @@
 <div class="card hub-card">
     <div class="card-header border-0 pb-0 flex-wrap gap-3">
         <div>
-            <h4 class="card-title mb-1">Auto Posting (Postiz)</h4>
+            <h4 class="card-title mb-1">Auto Posting ({{ $serviceName }})</h4>
             @if (! $postiz['configured'])
-                <p class="mb-0 text-muted fs-13">Postiz is not configured yet. Fill in <code>POSTIZ_API_URL</code> and <code>POSTIZ_API_KEY</code> in the <code>.env</code> file.</p>
+                <p class="mb-0 text-muted fs-13">{{ $serviceName }} is not configured yet. Fill in <code>{{ $requiredSettings[0] }}</code> and <code>{{ $requiredSettings[1] }}</code> in the <code>.env</code> file.</p>
             @elseif ($postiz['error'])
                 <p class="mb-0 text-danger fs-13">{{ $postiz['error'] }}</p>
             @else
                 <p class="mb-0 text-muted fs-13">
                     <i class="fa-solid fa-circle text-success fs-10 me-1" aria-hidden="true"></i>Connected
-                    &middot; {{ $postiz['channelCount'] }} {{ \Illuminate\Support\Str::plural('channel', $postiz['channelCount']) }} in Postiz
+                    &middot; {{ $postiz['channelCount'] }} {{ \Illuminate\Support\Str::plural('channel', $postiz['channelCount']) }} in {{ $serviceName }}
                     &middot; {{ $postiz['linkedCount'] }} of {{ $summary['total'] }} accounts linked
                 </p>
             @endif
@@ -245,7 +245,7 @@
                 @endforeach
             </div>
         @else
-            <p class="mb-0 text-muted fs-13">Once Postiz is connected, accounts linked to a Postiz channel can be posted to and their analytics appear here.</p>
+            <p class="mb-0 text-muted fs-13">Once {{ $serviceName }} is connected, accounts linked to a {{ $serviceName }} channel can be posted to and their analytics appear here.</p>
         @endif
     </div>
 </div>

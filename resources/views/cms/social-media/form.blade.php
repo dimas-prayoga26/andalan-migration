@@ -87,9 +87,9 @@
                     @error('url')<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-12">
-                    <label class="form-label" for="socialMediaPostizChannel">Postiz Channel</label>
+                    <label class="form-label" for="socialMediaPostizChannel">{{ $serviceName }} Channel</label>
                     @if (! $postizConfigured)
-                        <p class="form-control-plaintext text-muted fs-13 py-0 mb-0">Postiz is not configured yet, so this account cannot be linked for auto posting.</p>
+                        <p class="form-control-plaintext text-muted fs-13 py-0 mb-0">{{ $serviceName }} is not configured yet, so this account cannot be linked for auto posting.</p>
                     @elseif ($postizError)
                         <p class="form-control-plaintext text-danger fs-13 py-0 mb-0">{{ $postizError }} The current link is kept.</p>
                     @else
@@ -101,14 +101,14 @@
                             <option value="">Not linked</option>
                             @foreach ($postizChannels as $postizChannel)
                                 <option value="{{ $postizChannel['id'] }}" @selected($selectedPostizChannel === $postizChannel['id'])>
-                                    {{ $postizChannel['name'] }} ({{ $postizChannel['identifier'] }}){{ $postizChannel['disabled'] ? ' - disabled in Postiz' : '' }}
+                                    {{ $postizChannel['name'] }} ({{ $postizChannel['identifier'] }}){{ $postizChannel['disabled'] ? ' - disabled in '.$serviceName : '' }}
                                 </option>
                             @endforeach
                             @if (filled($selectedPostizChannel) && ! in_array($selectedPostizChannel, $knownPostizChannelIds, true))
-                                <option value="{{ $selectedPostizChannel }}" selected>{{ $selectedPostizChannel }} (no longer in Postiz)</option>
+                                <option value="{{ $selectedPostizChannel }}" selected>{{ $selectedPostizChannel }} (no longer in {{ $serviceName }})</option>
                             @endif
                         </select>
-                        <div class="form-text">Connect the account in Postiz first, then choose its channel here to post from the CMS.</div>
+                        <div class="form-text">{{ $serviceName === 'Postiz' ? 'Connect the account in Postiz first, then choose its channel here to post from the CMS.' : 'Connect to Meta from the Accounts tab fills this in by itself.' }}</div>
                         @error('postiz_integration_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     @endif
                 </div>

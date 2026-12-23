@@ -58,7 +58,7 @@ class SocialMediaAccountRequest extends FormRequest
         return [
             'url.url' => 'The profile link must be a full URL starting with http:// or https://.',
             'url.unique' => 'This profile link is already registered.',
-            'postiz_integration_id.unique' => 'This Postiz channel is already linked to another account.',
+            'postiz_integration_id.unique' => 'This channel is already linked to another account.',
         ];
     }
 

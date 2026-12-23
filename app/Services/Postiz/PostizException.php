@@ -2,12 +2,12 @@
 
 namespace App\Services\Postiz;
 
-use RuntimeException;
+use App\Services\SocialMedia\SocialMediaException;
 
 /**
  * A Postiz request that could not be made or that Postiz rejected, with a message that is safe to show in the CMS.
  */
-class PostizException extends RuntimeException
+class PostizException extends SocialMediaException
 {
     public static function notConfigured(): self
     {

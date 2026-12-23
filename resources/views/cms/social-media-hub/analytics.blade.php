@@ -70,9 +70,9 @@
         @if ($postizError)
             <div class="alert alert-danger mb-0">{{ $postizError }}</div>
         @elseif ($metrics === [])
-            <div class="alert alert-info mb-0">Postiz has no statistics for this account in the last {{ $days }} days.</div>
+            <div class="alert alert-info mb-0">{{ $serviceName }} has no statistics for this account in the last {{ $days }} days.</div>
         @else
-            <p class="text-muted fs-13">Statistics from Postiz for the last {{ $days }} days.</p>
+            <p class="text-muted fs-13">Statistics from {{ $serviceName }} for the last {{ $days }} days.</p>
             <div class="row g-3">
                 @foreach ($metrics as $metric)
                     <div class="col-sm-6 col-xl-3">

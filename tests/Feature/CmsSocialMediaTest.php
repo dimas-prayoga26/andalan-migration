@@ -363,7 +363,7 @@ class CmsSocialMediaTest extends TestCase
         $company = Company::factory()->create();
 
         $this->post(route('cms.social-media.store'), $this->validPayload($company, ['postiz_integration_id' => 'channel-ig']))
-            ->assertSessionHasErrors(['postiz_integration_id' => 'This Postiz channel is already linked to another account.']);
+            ->assertSessionHasErrors(['postiz_integration_id' => 'This channel is already linked to another account.']);
 
         $this->put(route('cms.social-media.update', $linkedAccount), $this->validPayload($linkedAccount->company, [
             'url' => $linkedAccount->url,

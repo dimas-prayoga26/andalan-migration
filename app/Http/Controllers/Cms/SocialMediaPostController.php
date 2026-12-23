@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Cms;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Cms\SocialMediaPostRequest;
+use App\Http\Requests\Cms\SocialMediaPostUpdateRequest;
 use App\Models\SocialMediaAccount;
 use App\Services\Claude\ClaudeAssistant;
+use App\Services\Meta\MetaGateway;
 use App\Services\Postiz\PostizClient;
-use App\Services\Postiz\PostizException;
 use App\Services\Postiz\PostizPostPayload;
+use App\Services\SocialMedia\SocialMediaException;
+use App\Services\SocialMedia\SocialMediaGateway;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -22,7 +25,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Posts published, scheduled or drafted through Postiz for the accounts linked in the CMS.
+ * Posts published, scheduled or drafted for the accounts linked in the CMS.
  */
 class SocialMediaPostController extends Controller
 {
@@ -47,7 +50,7 @@ class SocialMediaPostController extends Controller
 
     private const HEADLINE_METRIC_COUNT = 3;
 
-    public function __construct(private readonly PostizClient $postiz) {}
+    public function __construct(private readonly SocialMediaGateway $gateway) {}
 
     public function index(Request $request): View
     {
@@ -59,10 +62,10 @@ class SocialMediaPostController extends Controller
         $postizError = null;
         $posts = collect();
 
-        if ($this->postiz->isConfigured()) {
+        if ($this->gateway->isConfigured()) {
             try {
-                $posts = $this->postRows($this->postiz->posts($month, $month->endOfMonth()), $linkedAccounts);
-            } catch (PostizException $exception) {
+                $posts = $this->postRows($this->gateway->posts($month, $month->endOfMonth()), $linkedAccounts);
+            } catch (SocialMediaException $exception) {
                 $postizError = $exception->getMessage();
             }
         }
@@ -75,7 +78,10 @@ class SocialMediaPostController extends Controller
 
         return view('cms.social-media-posts.index', [
             'pageTitle' => 'Social Media Posts',
-            'postizConfigured' => $this->postiz->isConfigured(),
+            'serviceName' => $this->gateway->name(),
+            'requiredSettings' => $this->gateway->requiredSettings(),
+            'canEditPosts' => $this->gateway instanceof MetaGateway,
+            'postizConfigured' => $this->gateway->isConfigured(),
             'postizError' => $postizError,
             'month' => $month,
             'stateOptions' => $stateOptions,
@@ -91,13 +97,13 @@ class SocialMediaPostController extends Controller
 
     public function create(ClaudeAssistant $claude): View|RedirectResponse
     {
-        if (! $this->postiz->isConfigured()) {
-            return redirect()->route('cms.social-media-posts.index')->with('error', PostizException::notConfigured()->getMessage());
+        if (! $this->gateway->isConfigured()) {
+            return redirect()->route('cms.social-media-posts.index')->with('error', $this->gateway->name().' is not configured yet. Fill in '.implode(' and ', $this->gateway->requiredSettings()).' in the .env file.');
         }
 
         try {
-            $channels = collect($this->postiz->integrations())->keyBy('id');
-        } catch (PostizException $exception) {
+            $channels = collect($this->gateway->integrations())->keyBy('id');
+        } catch (SocialMediaException $exception) {
             return redirect()->route('cms.social-media-posts.index')->with('error', $exception->getMessage());
         }
 
@@ -116,6 +122,7 @@ class SocialMediaPostController extends Controller
 
         return view('cms.social-media-posts.create', [
             'pageTitle' => 'Create Post',
+            'serviceName' => $this->gateway->name(),
             'accountOptions' => $accountOptions,
             'platformOptions' => SocialMediaAccount::platformOptions(),
             'defaultScheduleAt' => CarbonImmutable::now()->addHour()->startOfHour(),
@@ -141,9 +148,9 @@ class SocialMediaPostController extends Controller
         try {
             $channels = $this->channelsFor($accounts);
             $this->ensureMediaFitsChannels($channels, $mediaFiles);
-            $media = array_map(fn (UploadedFile $file): array => $this->postiz->upload($file), $mediaFiles);
-            $this->postiz->createPost(PostizPostPayload::make($type, $publishAt, (string) $request->validated('content'), $channels, $media));
-        } catch (PostizException $exception) {
+            $media = array_map(fn (UploadedFile $file): array => $this->gateway->upload($file), $mediaFiles);
+            $this->gateway->publish($type, $publishAt, (string) $request->validated('content'), $channels, $media);
+        } catch (SocialMediaException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
@@ -165,9 +172,9 @@ class SocialMediaPostController extends Controller
     public function insights(string $postId): JsonResponse
     {
         try {
-            $metrics = collect($this->postiz->postAnalytics($postId))
+            $metrics = collect($this->gateway->postAnalytics($postId))
                 ->map(fn (array $metric): array => ['label' => $metric['label'], 'value' => PostizClient::formatMetric($metric['value'])]);
-        } catch (PostizException $exception) {
+        } catch (SocialMediaException $exception) {
             return response()->json(['message' => $exception->getMessage()], 502);
         }
 
@@ -184,17 +191,45 @@ class SocialMediaPostController extends Controller
         ]);
     }
 
+    /**
+     * Change the caption or schedule of a post that is not published yet. Only posts the CMS sends itself can be changed here.
+     */
+    public function update(SocialMediaPostUpdateRequest $request, string $postId): RedirectResponse
+    {
+        abort_unless($this->gateway instanceof MetaGateway, 404);
+
+        $type = (string) $request->validated('type');
+        $scheduledAt = $request->validated('scheduled_at');
+        $publishAt = $type !== PostizPostPayload::TYPE_NOW && filled($scheduledAt)
+            ? CarbonImmutable::parse($scheduledAt)
+            : CarbonImmutable::now();
+
+        try {
+            $this->gateway->updatePost($postId, $type, $publishAt, (string) $request->validated('content'));
+        } catch (SocialMediaException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()
+            ->route('cms.social-media-posts.index', ['month' => $publishAt->format('Y-m')])
+            ->with('status', match ($type) {
+                PostizPostPayload::TYPE_SCHEDULE => "The post is scheduled for {$publishAt->format('d M Y H:i')}.",
+                PostizPostPayload::TYPE_DRAFT => 'The draft has been saved.',
+                default => 'The post has been sent for publishing.',
+            });
+    }
+
     public function destroy(Request $request, string $postId): JsonResponse|RedirectResponse
     {
         $redirect = redirect()->route('cms.social-media-posts.index', array_filter(['month' => $request->string('month')->toString()]));
 
         try {
-            $this->postiz->deletePost($postId);
-        } catch (PostizException $exception) {
+            $this->gateway->deletePost($postId);
+        } catch (SocialMediaException $exception) {
             return $this->tableActionResponse($request, $redirect, $exception->getMessage(), false);
         }
 
-        return $this->tableActionResponse($request, $redirect, 'The post has been deleted from Postiz.');
+        return $this->tableActionResponse($request, $redirect, 'The post has been deleted from '.$this->gateway->name().'.');
     }
 
     /**
@@ -231,7 +266,7 @@ class SocialMediaPostController extends Controller
      *
      * @param  list<array{id: string, content: string, publishDate: ?string, state: string, releaseUrl: ?string, error: ?string, integration: array{id: ?string, name: ?string, identifier: ?string, picture: ?string}}>  $posts
      * @param  EloquentCollection<int, SocialMediaAccount>  $linkedAccounts
-     * @return Collection<int, array{id: string, channelId: ?string, channelName: string, channelIdentifier: ?string, account: ?SocialMediaAccount, publishedAt: ?CarbonImmutable, excerpt: string, state: string, releaseUrl: ?string, error: ?string}>
+     * @return Collection<int, array{id: string, channelId: ?string, channelName: string, channelIdentifier: ?string, account: ?SocialMediaAccount, publishedAt: ?CarbonImmutable, content: string, excerpt: string, state: string, releaseUrl: ?string, error: ?string}>
      */
     private function postRows(array $posts, EloquentCollection $linkedAccounts): Collection
     {
@@ -245,6 +280,7 @@ class SocialMediaPostController extends Controller
                 'channelIdentifier' => $post['integration']['identifier'],
                 'account' => $accountsByChannel->get($post['integration']['id']),
                 'publishedAt' => $this->localDate($post['publishDate']),
+                'content' => $post['content'],
                 'excerpt' => $this->excerpt($post['content']),
                 'state' => $post['state'],
                 'releaseUrl' => $post['releaseUrl'],
@@ -262,14 +298,14 @@ class SocialMediaPostController extends Controller
      */
     private function channelsFor(EloquentCollection $accounts): array
     {
-        $channels = collect($this->postiz->integrations())->keyBy('id');
+        $channels = collect($this->gateway->integrations())->keyBy('id');
         $unavailableAccounts = $accounts->filter(
             fn (SocialMediaAccount $account): bool => $channels->get($account->postiz_integration_id)['disabled'] ?? true,
         );
 
         if ($unavailableAccounts->isNotEmpty()) {
             throw ValidationException::withMessages([
-                'account_ids' => 'These accounts have no active channel in Postiz: '.$unavailableAccounts->pluck('account_name')->implode(', ').'.',
+                'account_ids' => 'These accounts have no active channel in '.$this->gateway->name().': '.$unavailableAccounts->pluck('account_name')->implode(', ').'.',
             ]);
         }
 

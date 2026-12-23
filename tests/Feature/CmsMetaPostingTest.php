@@ -335,7 +335,7 @@ class CmsMetaPostingTest extends TestCase
     public static function failedDeletions(): array
     {
         return [
-            'permission not given' => [['error' => ['code' => 10, 'message' => 'Requires permission']], 403, 'has not allowed the CMS to delete posts'],
+            'permission not given' => [['error' => ['code' => 10, 'message' => 'Requires permission']], 403, 'has not allowed the CMS to delete posts. Click Add Social Media in the Hub'],
             'expired connection' => [['error' => ['code' => 190, 'message' => 'Expired']], 400, 'no longer valid'],
             'unclear outcome' => [['error' => ['code' => 1, 'message' => 'Unknown']], 500, 'did not confirm whether this post was deleted'],
             'refused' => [['success' => false], 200, 'did not delete this post'],

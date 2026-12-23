@@ -281,7 +281,7 @@ class MetaGateway implements SocialMediaGateway
             }
 
             if ($exception->isPermissionMissing) {
-                throw new MetaException("{$post->channel->name} has not allowed the CMS to delete posts. In Accounts, click Disconnect and then Connect to Meta, and allow every permission. {$exception->getMessage()}");
+                throw new MetaException("{$post->channel->name} has not allowed the CMS to delete posts. Click Add Social Media in the Hub, sign in to Meta again and allow every permission. Do not disconnect the account, because that removes its posts from the CMS. {$exception->getMessage()}");
             }
 
             throw $exception->isOutcomeUnknown
